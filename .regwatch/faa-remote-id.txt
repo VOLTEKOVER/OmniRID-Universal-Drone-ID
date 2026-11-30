@@ -61,7 +61,7 @@ phone
 number)","extUseFontAwesome":false,"extIconPlacement":"append","extPreventOrphan":false,"extFaLinkClasses":"fa
 fa-external-link","extFaMailtoClasses":"fa
 fa-envelope-o","extAdditionalLinkClasses":"","extAdditionalMailtoClasses":"","extAdditionalTelClasses":"","extFaTelClasses":"fa
-fa-phone","allowedDomains":[],"extExcludeNoreferrer":""}},"collapsiblock":{"active_pages":false,"slide_speed":200,"cookie_lifetime":null,"switcher_enabled":null,"switcher_class":null},"user":{"uid":0,"permissionsHash":"81a1cef31698e6a8dbb546f6c393aff28fa598be3e0f219ec2035e24cfe0aeff"}}
+fa-phone","allowedDomains":[],"extExcludeNoreferrer":""}},"collapsiblock":{"active_pages":false,"slide_speed":200,"cookie_lifetime":null,"switcher_enabled":null,"switcher_class":null},"user":{"uid":0,"permissionsHash":"8192ffa32dc171521cf85323df03172144ed4681e9bd1e755d6a1a529f7866f7"}}
 Please
 enable
 JavaScript
