@@ -88,8 +88,7 @@ impl AuthSigner {
         };
 
         let mut offset = 0usize;
-        for p in 0..pages as usize {
-            let page = &mut pack.pages[p];
+        for (p, page) in pack.pages.iter_mut().take(pages as usize).enumerate() {
             page.data_page = p as u8;
             page.auth_type = AUTH_UAS_ID_SIGNATURE;
             page.last_page_index = pages - 1;
@@ -170,8 +169,7 @@ mod tests {
     fn rebuild_sig(pack: &AuthPack) -> [u8; AUTH_SIG_SIZE] {
         let mut sig = [0u8; AUTH_SIG_SIZE];
         let mut offset = 0;
-        for p in 0..pack.count as usize {
-            let page = &pack.pages[p];
+        for (p, page) in pack.pages.iter().take(pack.count as usize).enumerate() {
             let cap = if p == 0 {
                 AUTH_PAGE_ZERO_DATA_SIZE
             } else {
