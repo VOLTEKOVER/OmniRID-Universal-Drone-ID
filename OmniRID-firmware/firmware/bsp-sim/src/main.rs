@@ -233,9 +233,14 @@ fn run_output() {
         messages: [opendroneid_sys::MessageEncoded([0; opendroneid_sys::ODID_MESSAGE_SIZE]);
             opendroneid_sys::ODID_PACK_MAX_MESSAGES],
     };
-    for i in 0..opendroneid_sys::ODID_PACK_MAX_MESSAGES {
+    for (i, message) in enc
+        .messages
+        .iter_mut()
+        .take(opendroneid_sys::ODID_PACK_MAX_MESSAGES)
+        .enumerate()
+    {
         let start = 3 + i * opendroneid_sys::ODID_MESSAGE_SIZE;
-        enc.messages[i]
+        message
             .0
             .copy_from_slice(&buf[start..start + opendroneid_sys::ODID_MESSAGE_SIZE]);
     }
