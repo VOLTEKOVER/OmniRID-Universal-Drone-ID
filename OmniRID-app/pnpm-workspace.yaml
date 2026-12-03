@@ -16,6 +16,10 @@ overrides:
   eslint-plugin-import-x: ^4.18.0
   'minimatch@>=7.0.0 <11.0.1': ^11.0.5
   'zod@>=4.0.0 <4.6.6': ^4.6.7
+  tar: 8.0.2
+  'minimatch@11.0.4': 11.0.8
+  'minimatch@11.0.5': 11.0.8
+  'minimatch@11.0.6': 11.0.8
 
 patchedDependencies:
   '@rollup/plugin-node-resolve@16.0.3': patches/@rollup__plugin-node-resolve@16.0.3.patch
