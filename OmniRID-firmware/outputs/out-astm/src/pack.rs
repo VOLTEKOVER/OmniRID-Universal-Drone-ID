@@ -251,9 +251,14 @@ mod tests {
             msg_pack_size: buf[2],
             messages: [MessageEncoded([0; ODID_MESSAGE_SIZE]); ODID_PACK_MAX_MESSAGES],
         };
-        for i in 0..ODID_PACK_MAX_MESSAGES {
+        for (i, message) in enc
+            .messages
+            .iter_mut()
+            .take(ODID_PACK_MAX_MESSAGES)
+            .enumerate()
+        {
             let start = 3 + i * ODID_MESSAGE_SIZE;
-            enc.messages[i]
+            message
                 .0
                 .copy_from_slice(&buf[start..start + ODID_MESSAGE_SIZE]);
         }

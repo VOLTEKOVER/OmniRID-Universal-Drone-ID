@@ -16,16 +16,16 @@ use opendroneid_sys::{
 /// Number of currently valid messages, counted in the same order as the C loop.
 pub fn count_valid(uas: &UasData) -> u8 {
     let mut total = 0u8;
-    for i in 0..ODID_BASIC_ID_MAX_MESSAGES {
-        if uas.basic_id_valid[i] != 0 {
+    for &valid in uas.basic_id_valid.iter().take(ODID_BASIC_ID_MAX_MESSAGES) {
+        if valid != 0 {
             total += 1;
         }
     }
     if uas.location_valid != 0 {
         total += 1;
     }
-    for i in 0..ODID_AUTH_MAX_PAGES {
-        if uas.auth_valid[i] != 0 {
+    for &valid in uas.auth_valid.iter().take(ODID_AUTH_MAX_PAGES) {
+        if valid != 0 {
             total += 1;
         }
     }

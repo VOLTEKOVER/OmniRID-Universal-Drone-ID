@@ -411,8 +411,8 @@ mod tests {
             pages: [rid_interface::odid::AuthPage::default(); ODID_AUTH_MAX_PAGES],
             count: 5,
         };
-        for p in 0..5 {
-            pack.pages[p].data_page = p as u8;
+        for (p, page) in pack.pages.iter_mut().take(5).enumerate() {
+            page.data_page = p as u8;
         }
         let d = build_uas_data(&g, &id, Some(&pack));
         assert!(!d.auth_valid.iter().any(|&v| v != 0));
