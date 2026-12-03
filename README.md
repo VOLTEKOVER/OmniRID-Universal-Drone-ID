@@ -18,6 +18,7 @@ The firmware is written in Rust. The web app helps configure the device, monitor
 | Project                      | Version | License    | Repository                                                    |
 | ---------------------------- | ------- | ---------- | ------------------------------------------------------------- |
 | OpenDroneID Core C           | v2.0    | Apache-2.0 | [link](https://github.com/opendroneid/opendroneid-core-c)     |
+| remoteid (Mattbusel)         | v0.3.2  | MIT        | [link](https://github.com/Mattbusel/remoteid)                 |
 | ArduRemoteID                 | v1.14   | GPL-2.0    | [link](https://github.com/ArduPilot/ArduRemoteID)             |
 | ESP Remote ID (peinser)      | v2.0.0  | Apache-2.0 | [link](https://github.com/peinser/esp-remoteid)               |
 

@@ -12,6 +12,7 @@
 - **Firmware**: `POST /ota` is wired to `rid_app::ota`; USB re-init is gated by chip/`mavlink_usb_enable`.
 - **Firmware cross-builds**: prior local `esp32`, `esp32s3` and `esp32c6` builds used `-Z build-std`; the Xtensa link failure from issue #43 was not reproduced after the build fixes (libc pinned to 0.2.189 for the ESP-IDF `stat` ABI).
 - **Docs/cleanup**: README/CONTRIBUTING test count corrected to 307; `SECURITY.md` OTA/session text refreshed; `sdkconfig.defaults` points at `SECURITY.md`; root placeholder npm files and committed PWA archives removed.
+- **Third-party dependency**: Integrated `remoteid` v0.3.2 (MIT, Mattbusel, PR #95) in `out-astm` for Wi-Fi message-pack assembly; tests also decode generated packs with `remoteid` as a pure-Rust cross-check against the C encoder. RX decode/DRIP/tracker APIs remain unused.
 - **Firmware** (2026‑10‑30): Updated `cc` crate to v1.10, fixed UART re‑init placeholder after config changes. (Commit `fix(firmware): update cc dependency and re‑init UART via USB CDC`)
 - **PWA** (2026‑10‑30): Enabled strict TypeScript mode, added offline fallback page (`public/offline.html`), enhanced Service Worker caching, upgraded Nuxt to 4.6.3 and related dependencies. (Commit `feat(pwa): enable strict TypeScript, add offline fallback page, improve service worker`)
 - **Documentation** (2026‑10‑30): Updated `README.md` with offline support note and dependency upgrades.

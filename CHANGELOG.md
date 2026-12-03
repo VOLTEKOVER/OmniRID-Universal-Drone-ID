@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 - **Firmware**: Bumped `FW_VERSION` to "v0.3".
 - **PWA**: Bumped `appVersion` to "v0.3".
 - **Documentation**: Updated version references in README, CHANGELOG, and added protocol version info.
+- **Dependencies**: Integrated `remoteid` v0.3.2 (MIT, Mattbusel) in `out-astm` for Wi-Fi message-pack assembly and pure-Rust cross-check decoding in tests (PR #95).
 
 ## [2026‑10‑31] – "v0.2 release"
 - **Firmware**: Bumped `FW_VERSION` to "v0.2".
