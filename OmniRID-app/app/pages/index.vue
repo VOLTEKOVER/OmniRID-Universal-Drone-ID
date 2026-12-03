@@ -293,6 +293,25 @@ onMounted(() => {
             </div>
           </section>
 
+          <section aria-labelledby="pcb-preview-title" class="rounded-xl border border-default p-4 sm:p-6">
+            <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p class="label-data">Hardware preview</p>
+                <h2 id="pcb-preview-title" class="text-display mt-1 text-lg font-semibold text-highlighted">
+                  OmniRID PCB concept
+                </h2>
+                <p class="mt-1 text-xs text-muted">Just a cute demo model, haha 😄</p>
+              </div>
+              <span class="font-mono text-xs text-primary">OMNIRID</span>
+            </div>
+            <ClientOnly>
+              <PcbViewer />
+              <template #fallback>
+                <div class="h-[320px] w-full animate-pulse rounded-lg sm:h-[380px] lg:h-[420px]" />
+              </template>
+            </ClientOnly>
+          </section>
+
           <div class="grid gap-10 lg:grid-cols-2">
             <section>
               <div class="mb-4 flex items-center gap-3">

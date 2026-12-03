@@ -61,6 +61,15 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2026-06-30',
 
+  vite: {
+    optimizeDeps: {
+      include: [
+        'three/examples/jsm/environments/RoomEnvironment.js',
+        'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+      ]
+    }
+  },
+
   eslint: {
     config: {
       stylistic: {

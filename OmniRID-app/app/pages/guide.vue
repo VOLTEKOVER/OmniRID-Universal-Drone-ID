@@ -111,8 +111,9 @@ function onBodyClick(event: MouseEvent) {
         </PageHero>
 
         <div class="flex flex-col gap-3 rounded-lg border border-default bg-elevated/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <USearchInput
+          <UInput
             v-model="query"
+            icon="i-lucide-search"
             placeholder="Search sections..."
             class="w-full sm:max-w-sm"
           />
@@ -123,7 +124,7 @@ function onBodyClick(event: MouseEvent) {
               size="sm"
               :label="`${visibleItems.length} sections`"
             />
-            <UButtonGroup size="sm">
+            <UFieldGroup size="sm">
               <UButton
                 color="neutral"
                 variant="outline"
@@ -140,7 +141,7 @@ function onBodyClick(event: MouseEvent) {
                 :disabled="!allOpen"
                 @click="setAll(false)"
               />
-            </UButtonGroup>
+            </UFieldGroup>
           </div>
         </div>
 
