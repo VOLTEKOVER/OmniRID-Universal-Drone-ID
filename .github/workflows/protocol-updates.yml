@@ -411,16 +411,33 @@ jobs:
             ["china-sac"]="https://openstd.samr.gov.cn/bzgk/gb/"
           )
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36 omnirid-regwatch/1.0"
+          # Pages that are not the real source must never become the baseline:
+          # Cloudflare challenges and 404/403 error pages are updated every run.
+          INVALID_PAGE='Client Challenge|_fs-ch-|Just a moment|Attention Required|cf-chl-|Access denied|^404$|^ERROR:'
+          is_invalid_page() {
+            grep -Eqi "$INVALID_PAGE" "$1" || grep -Eqi '<title>[^<]*(404|not found|error)[^<]*</title>' "$1"
+          }
 
           for name in "${!URLS[@]}"; do
             url="${URLS[$name]}"
             raw=".regwatch/${name}.raw"
-            if ! curl -sL --retry 3 --retry-all-errors --max-time 30 -A "$UA" "$url" -o "$raw"; then
-              echo "::warning::fetch failed for ${name} — skipping this week"
+            STATUS=$(curl -sL --compressed --retry 3 --retry-all-errors --max-time 30 \
+              -A "$UA" -H 'Accept-Language: en-US,en;q=0.9' \
+              -w '%{http_code}' "$url" -o "$raw" || true)
+            if [ -z "$STATUS" ] || [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+              echo "::warning::fetch failed for ${name} (HTTP ${STATUS:-none}) — skipping this week"
               rm -f "$raw"
               continue
             fi
-            sed 's/<[^>]*>//g' "$raw" | tr -s '[:space:]' '\n' | grep -v '^$' > ".regwatch/${name}.new" || true
+            if [ ! -s "$raw" ] || is_invalid_page "$raw"; then
+              echo "::warning::${name} returned a challenge/error page — skipping this week"
+              rm -f "$raw"
+              continue
+            fi
+            # Drop executable/style blocks before extracting text: analytics
+            # bundles and inline CSS otherwise generate false regulatory diffs.
+            perl -0777 -pe 's/<(script|style|noscript)\b[^>]*>.*?<\/\1\s*>//gis' "$raw" \
+              | sed 's/<[^>]*>//g' | tr -s '[:space:]' '\n' | grep -v '^$' > ".regwatch/${name}.new" || true
             rm -f "$raw"
             if [ ! -s ".regwatch/${name}.new" ]; then
               echo "::warning::empty content for ${name} — skipping"
@@ -428,15 +445,20 @@ jobs:
               continue
             fi
 
-            if [ -f ".regwatch/${name}.txt" ]; then
-              ADDED=$(diff <(grep -v '^$' ".regwatch/${name}.txt") ".regwatch/${name}.new" | grep -c '^>' || true)
-              REMOVED=$(diff <(grep -v '^$' ".regwatch/${name}.txt") ".regwatch/${name}.new" | grep -c '^<' || true)
+            BASELINE=".regwatch/${name}.txt"
+            # If the stored baseline is itself a challenge/error page, refresh
+            # it silently instead of reporting the whole page as a change.
+            if [ -f "$BASELINE" ] && ! is_invalid_page "$BASELINE"; then
+              ADDED=$(diff <(grep -v '^$' "$BASELINE") ".regwatch/${name}.new" | grep -c '^>' || true)
+              REMOVED=$(diff <(grep -v '^$' "$BASELINE") ".regwatch/${name}.new" | grep -c '^<' || true)
               if [ "${ADDED}" -gt 3 ] || [ "${REMOVED}" -gt 3 ]; then
-                DIFF=$(diff -u ".regwatch/${name}.txt" ".regwatch/${name}.new" | head -60 || true)
+                DIFF=$(diff -u "$BASELINE" ".regwatch/${name}.new" | head -60 || true)
                 CHANGES="${CHANGES}\n### ${name}\n+${ADDED}/-${REMOVED} lines\n\`\`\`diff\n${DIFF}\n\`\`\`\n"
               fi
+            elif [ -f "$BASELINE" ]; then
+              echo "::notice::${name} baseline is invalid; refreshing without an alert"
             fi
-            mv ".regwatch/${name}.new" ".regwatch/${name}.txt"
+            mv ".regwatch/${name}.new" "$BASELINE"
           done
 
           echo -e "$CHANGES" > .regwatch/changes.md
