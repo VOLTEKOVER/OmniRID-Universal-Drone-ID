@@ -8,7 +8,7 @@
   <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/main/LICENSE"><img src="https://img.shields.io/github/license/VOLTEKOVER/OmniRID-Universal-Drone-ID?color=blue" alt="License"></a>
 </p>
 
-# Open Remote ID, made for ESP32
+# Universal Remote ID
 
 **OmniRID** is an open-source Remote ID transmitter and companion web app for ESP32. It reads flight data from a flight controller or GPS source, builds ASTM F3411-22a Remote ID messages, and broadcasts them over supported Wi-Fi and Bluetooth modes.
 
