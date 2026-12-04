@@ -1,3 +1,5 @@
+import { assetUrl } from '~/config/app'
+
 export type GuideFlow
   = | { kind: 'guard', entry: string, noData: string, checks: { label: string, ok: string }[], fallback: string, caption: string }
     | { kind: 'linear', nodes: { label: string, sub?: string }[], failure?: { to: string, note: string }, caption: string }
@@ -1239,9 +1241,9 @@ cat public.pem`
         type: 'table',
         cols: ['Kit', 'Board', 'Chip', 'WiFi', 'BLE', 'Price', 'Best for'],
         rows: [
-          [`<img src="/images/esp32_devkitc.jpg" alt="ESP32 DevKit" class="h-16 w-auto rounded-lg" loading="lazy">`, 'ESP32-DevKitC V4', 'ESP32', 'b/g/n', 'BLE 4.2', '~5€', 'Basic prototyping, testing'],
-          [`<img src="/images/esp32s3_devkitm1.png" alt="ESP32-S3 DevKit" class="h-16 w-auto rounded-lg" loading="lazy">`, 'ESP32-S3-DevKitM-1', 'ESP32-S3', 'b/g/n', 'BLE 5.0 LR', '~12€', 'ML on-device, PSRAM'],
-          [`<img src="/images/xiao_esp32c6.jpg" alt="XIAO ESP32-C6" class="h-16 w-auto rounded-lg" loading="lazy">`, 'Seeed XIAO ESP32-C6', 'ESP32-C6', 'WiFi 6', 'BLE 5.3', '~5€ + 10€ GPS', 'Final product, smallest footprint']
+          [`<img src="${assetUrl('images/esp32_devkitc.jpg')}" alt="ESP32 DevKit" class="h-16 w-auto rounded-lg" loading="lazy">`, 'ESP32-DevKitC V4', 'ESP32', 'b/g/n', 'BLE 4.2', '~5€', 'Basic prototyping, testing'],
+          [`<img src="${assetUrl('images/esp32s3_devkitm1.png')}" alt="ESP32-S3 DevKit" class="h-16 w-auto rounded-lg" loading="lazy">`, 'ESP32-S3-DevKitM-1', 'ESP32-S3', 'b/g/n', 'BLE 5.0 LR', '~12€', 'ML on-device, PSRAM'],
+          [`<img src="${assetUrl('images/xiao_esp32c6.jpg')}" alt="XIAO ESP32-C6" class="h-16 w-auto rounded-lg" loading="lazy">`, 'Seeed XIAO ESP32-C6', 'ESP32-C6', 'WiFi 6', 'BLE 5.3', '~5€ + 10€ GPS', 'Final product, smallest footprint']
         ]
       },
       {

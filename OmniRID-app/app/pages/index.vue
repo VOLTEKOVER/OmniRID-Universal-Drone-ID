@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { appRepoUrl, appSoftwareStatusUrl, appVersion } from '~/config/app'
+import { appRepoUrl, appSoftwareStatusUrl, appVersion, assetUrl } from '~/config/app'
 import { ref, onMounted } from 'vue'
 
 // Partner logos come with their own intended background: ArduPilot is light on
 // dark, Betaflight/INAV are dark on light. Each logo gets a fixed tile so it
 // stays legible in both app themes instead of inverting brand colors.
 const flightControllers = [
-  { name: 'ArduPilot', logo: '/images/ardupilot_logo.webp', tile: 'bg-[#101418]' },
-  { name: 'Betaflight', logo: '/images/betaflight_logo.svg', tile: 'bg-white' },
-  { name: 'INAV', logo: '/images/inav_logo.png', tile: 'bg-white' }
+  { name: 'ArduPilot', logo: assetUrl('images/ardupilot_logo.webp'), tile: 'bg-[#101418]' },
+  { name: 'Betaflight', logo: assetUrl('images/betaflight_logo.svg'), tile: 'bg-white' },
+  { name: 'INAV', logo: assetUrl('images/inav_logo.png'), tile: 'bg-white' }
 ]
 
 const inputs = ['AUTO · autodetect', 'NMEA', 'MSP', 'MAVLink', 'DroneCAN']
@@ -182,7 +182,7 @@ onMounted(() => {
                 <UIcon name="i-lucide-arrow-down" class="mx-auto size-5 text-primary lg:hidden" aria-hidden="true" />
 
                 <div class="rounded-lg border border-primary/40 bg-primary/5 px-4 py-4 text-center">
-                  <img src="/images/logo.svg" alt="" class="mx-auto size-8 dark:invert">
+                  <img :src="assetUrl('images/logo.svg')" alt="" class="mx-auto size-8 dark:invert">
                   <p class="mt-2 text-sm font-semibold text-highlighted">
                     OmniRID
                   </p>
@@ -296,11 +296,15 @@ onMounted(() => {
           <section aria-labelledby="pcb-preview-title" class="rounded-xl border border-default p-4 sm:p-6">
             <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p class="label-data">Hardware preview</p>
+                <p class="label-data">
+                  Hardware preview
+                </p>
                 <h2 id="pcb-preview-title" class="text-display mt-1 text-lg font-semibold text-highlighted">
                   OmniRID PCB concept
                 </h2>
-                <p class="mt-1 text-xs text-muted">Just a cute demo model, haha 😄</p>
+                <p class="mt-1 text-xs text-muted">
+                  Just a cute demo model, haha 😄 It will be developed in the future.
+                </p>
               </div>
               <span class="font-mono text-xs text-primary">OMNIRID</span>
             </div>

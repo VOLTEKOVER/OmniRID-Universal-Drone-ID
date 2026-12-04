@@ -2,7 +2,7 @@
 import type { NavigationMenuItem } from '@nuxt/ui'
 import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui/runtime/components/CommandPalette.vue'
 import { useMediaQuery } from '@vueuse/core'
-import { appRepoUrl, espDefaultIp } from '~/config/app'
+import { appRepoUrl, assetUrl, espDefaultIp } from '~/config/app'
 import { sectionSearchText, guideSections } from '~/config/guide'
 import { appSettingEntries, contentKeywords, loadAutoSearchIndex, referenceEntries, searchSummary, toCommandItems } from '~/config/search'
 import type { AutoSearchIndex, SearchAction } from '~/config/search'
@@ -437,7 +437,7 @@ watch(searchTerm, (term) => {
         />
 
         <NuxtLink to="/" class="group flex min-w-0 shrink-0 items-center" aria-label="Go to home">
-          <img src="/images/logo_with_text.svg" alt="OmniRID" class="h-10 w-auto shrink-0 object-contain transition group-hover:opacity-80 sm:h-11 dark:invert">
+          <img :src="assetUrl('images/logo_with_text.svg')" alt="OmniRID" class="h-10 w-auto shrink-0 object-contain transition group-hover:opacity-80 sm:h-11 dark:invert">
         </NuxtLink>
 
         <UTooltip text="View source on GitHub">

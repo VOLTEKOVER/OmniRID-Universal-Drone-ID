@@ -1,3 +1,9 @@
+// Resolve a public asset against the deployment base path. GitHub Pages serves
+// the PWA from /OmniRID-Universal-Drone-ID/, so root-relative URLs would 404.
+export function assetUrl(path: string): string {
+  return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
+}
+
 export const appName = 'OmniRID'
 export const appVersion = 'v0.3'
 export const appDescription = 'Universal ASTM F3411-22a Open DroneID transmitter for ESP32 with WiFi Beacon, BLE, MAVLink, MSP, NMEA and secure OTA support.'

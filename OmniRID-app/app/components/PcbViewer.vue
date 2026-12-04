@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type * as T from 'three'
+import { assetUrl } from '~/config/app'
 
 const container = ref<HTMLElement | null>(null)
 let cleanup: (() => void) | undefined
@@ -284,7 +285,7 @@ onMounted(async () => {
     trace(0.09, [[0.07, -0.57], [-0.2, -0.57], [-0.2, -1.65]]) // ANT2 · Bluetooth
     trace(0.09, [[0.07, -0.45], [-0.33, -0.45], [-0.33, -1.42], [-1.2, -1.42], [-1.2, -1.65]]) // ANT1 · Wi-Fi
     // pull-up → pad del modulo
-    for (const [zr, zp] of [[-0.3, -0.33], [-0.1, -0.09], [0.1, 0.15], [0.3, 0.27]]) {
+    for (const [zr, zp] of [[-0.3, -0.33], [-0.1, -0.09], [0.1, 0.15], [0.3, 0.27]] as const) {
       trace(0.04, [[0.0, zp], [-0.12, zp], [-0.12, zr]])
     }
     trace(0.04, [[-0.55, 0.3], [-0.55, 0.12]])
@@ -326,7 +327,7 @@ onMounted(async () => {
     sg.textBaseline = 'middle'
     const label = (
       s: string, x: number, z: number, size: number,
-      o: { align?: CanvasTextAlign; weight?: number; alpha?: number } = {}
+      o: { align?: CanvasTextAlign, weight?: number, alpha?: number } = {}
     ) => {
       sg.globalAlpha = o.alpha ?? 0.92
       sg.textAlign = o.align ?? 'center'
@@ -369,7 +370,7 @@ onMounted(async () => {
     sg.drawImage(tmp, cx(-0.9) - L / 2, cz(-0.8) - L / 2, L, L)
     silkTex.needsUpdate = true
   }
-  logoImg.src = '/images/logo.svg'
+  logoImg.src = assetUrl('images/logo.svg')
 
   // ─── Modulo ESP32 ─────────────────────────────────────────────────────────
   const modPcbTop = TOP + 0.012 + 0.08
