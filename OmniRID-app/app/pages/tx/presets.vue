@@ -7,12 +7,17 @@ const route = useRoute()
 const page = computed(() => pageForRoute(route.path))
 const heroTitle = computed(() => page.value?.label ?? 'Presets')
 const heroStatus = computed(() => page.value ? pageStatusMeta(page.value.status) : undefined)
-const { isEspConnected, proxyFetch } = useEspConnection()
+const { isEspConnected, canConfig, proxyFetch } = useEspConnection()
 const { notifyInfo, notifyError } = useNotifications()
 
 const downloadConfigBackup = async () => {
-  if (!isEspConnected.value) {
-    notifyError('Device not connected', 'Connect to the ESP before downloading a configuration backup.')
+  if (!canConfig.value) {
+    notifyError(
+      'Device not available',
+      isEspConnected.value
+        ? 'Configuration is only available over WiFi. Switch the connection to WiFi to download a backup.'
+        : 'Connect to the ESP before downloading a configuration backup.'
+    )
     return
   }
 
@@ -63,9 +68,9 @@ const downloadConfigBackup = async () => {
               <p class="mt-1 max-w-2xl text-sm leading-5 text-muted">
                 Download the current device configuration as JSON before applying a preset or making changes.
               </p>
-              <p class="mt-2 flex items-center gap-1.5 text-xs" :class="isEspConnected ? 'text-success' : 'text-muted'">
-                <span class="size-1.5 rounded-full" :class="isEspConnected ? 'bg-success' : 'bg-muted'" aria-hidden="true" />
-                {{ isEspConnected ? 'Device connected' : 'Connect a device to create a backup' }}
+              <p class="mt-2 flex items-center gap-1.5 text-xs" :class="canConfig ? 'text-success' : 'text-muted'">
+                <span class="size-1.5 rounded-full" :class="canConfig ? 'bg-success' : 'bg-muted'" aria-hidden="true" />
+                {{ canConfig ? 'Device connected over WiFi' : isEspConnected ? 'WiFi connection required' : 'Connect a device to create a backup' }}
               </p>
             </div>
           </div>
@@ -74,7 +79,7 @@ const downloadConfigBackup = async () => {
             icon="i-lucide-download"
             label="Download backup"
             class="shrink-0"
-            :disabled="!isEspConnected"
+            :disabled="!canConfig"
             @click="downloadConfigBackup"
           />
         </article>

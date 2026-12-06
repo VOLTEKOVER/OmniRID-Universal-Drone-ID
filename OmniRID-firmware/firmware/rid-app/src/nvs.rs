@@ -66,6 +66,14 @@ pub fn save(cfg: &BspConfig, nvs: &mut impl NvsStore) {
     nvs.set_u8("id_type", cfg.id_type);
     nvs.set_u8("ua_type2", cfg.ua_type_2);
     nvs.set_u8("id_type2", cfg.id_type_2);
+    nvs.set_u8("self_id_dt", cfg.self_id_desc_type);
+    nvs.set_u8("class_type", cfg.classification_type);
+    nvs.set_u8("ua_cat", cfg.ua_category);
+    nvs.set_u8("ua_cls", cfg.ua_class);
+    nvs.set_u32("area_cnt", cfg.area_count as u32);
+    nvs.set_u32("area_rad", cfg.area_radius as u32);
+    nvs.set_f32("area_ceil", cfg.area_ceiling);
+    nvs.set_f32("area_floor", cfg.area_floor);
     nvs.set_u8("wifi_ch", cfg.wifi_channel);
     nvs.set_u8("websrv_en", cfg.webserver_en);
     nvs.set_u8("mav_sysid", cfg.mavlink_sysid);
@@ -148,6 +156,30 @@ pub fn load(cfg: &mut BspConfig, nvs: &mut impl NvsStore) {
     }
     if let Some(v) = nvs.get_u8("id_type2") {
         cfg.id_type_2 = v;
+    }
+    if let Some(v) = nvs.get_u8("self_id_dt") {
+        cfg.self_id_desc_type = v;
+    }
+    if let Some(v) = nvs.get_u8("class_type") {
+        cfg.classification_type = v;
+    }
+    if let Some(v) = nvs.get_u8("ua_cat") {
+        cfg.ua_category = v;
+    }
+    if let Some(v) = nvs.get_u8("ua_cls") {
+        cfg.ua_class = v;
+    }
+    if let Some(v) = nvs.get_u32("area_cnt") {
+        cfg.area_count = v as u16;
+    }
+    if let Some(v) = nvs.get_u32("area_rad") {
+        cfg.area_radius = v as u16;
+    }
+    if let Some(v) = nvs.get_f32("area_ceil") {
+        cfg.area_ceiling = v;
+    }
+    if let Some(v) = nvs.get_f32("area_floor") {
+        cfg.area_floor = v;
     }
     if let Some(v) = nvs.get_u8("wifi_ch") {
         cfg.wifi_channel = v;

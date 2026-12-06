@@ -73,6 +73,47 @@ pub fn apply_json(cfg: &mut BspConfig, json: &str) -> bool {
         short(&mut cfg.uas_id_2, s, MAX_STR_LEN);
     }
 
+    if let Some(v) = int("self_id_desc_type") {
+        if (0..=2).contains(&v) {
+            cfg.self_id_desc_type = v as u8;
+        }
+    }
+    if let Some(v) = int("classification_type") {
+        if (0..=7).contains(&v) {
+            cfg.classification_type = v as u8;
+        }
+    }
+    if let Some(v) = int("ua_category") {
+        if (0..=15).contains(&v) {
+            cfg.ua_category = v as u8;
+        }
+    }
+    if let Some(v) = int("ua_class") {
+        if (0..=15).contains(&v) {
+            cfg.ua_class = v as u8;
+        }
+    }
+    if let Some(v) = int("area_count") {
+        if (0..=u16::MAX as i64).contains(&v) {
+            cfg.area_count = v as u16;
+        }
+    }
+    if let Some(v) = int("area_radius") {
+        if (0..=2550).contains(&v) {
+            cfg.area_radius = v as u16;
+        }
+    }
+    if let Some(v) = dbl("area_ceiling") {
+        if (-1000.0..=31767.5).contains(&v) {
+            cfg.area_ceiling = v as f32;
+        }
+    }
+    if let Some(v) = dbl("area_floor") {
+        if (-1000.0..=31767.5).contains(&v) {
+            cfg.area_floor = v as f32;
+        }
+    }
+
     if let Some(v) = int("id_type") {
         cfg.id_type = v as u8;
     }
@@ -284,6 +325,17 @@ pub fn config_to_json(c: &BspConfig) -> String {
     m.insert("uas_id_2".into(), Value::from(cstr(&c.uas_id_2)));
     m.insert("id_type_2".into(), Value::from(c.id_type_2));
     m.insert("ua_type_2".into(), Value::from(c.ua_type_2));
+    m.insert("self_id_desc_type".into(), Value::from(c.self_id_desc_type));
+    m.insert(
+        "classification_type".into(),
+        Value::from(c.classification_type),
+    );
+    m.insert("ua_category".into(), Value::from(c.ua_category));
+    m.insert("ua_class".into(), Value::from(c.ua_class));
+    m.insert("area_count".into(), Value::from(c.area_count));
+    m.insert("area_radius".into(), Value::from(c.area_radius));
+    m.insert("area_ceiling".into(), num1(c.area_ceiling as f64));
+    m.insert("area_floor".into(), num1(c.area_floor as f64));
     m.insert("tx_modes".into(), Value::from(c.tx_modes));
     m.insert("wifi_channel".into(), Value::from(c.wifi_channel));
     m.insert("wifi_power_dbm".into(), num1(c.wifi_power_dbm as f64));
@@ -462,6 +514,41 @@ mod tests {
         assert_eq!(cstr(&c.public_keys[0]), "0123456789abcdef");
         assert_eq!(cstr(&c.public_keys[4]), "pk5");
         assert_eq!(cstr(&c.public_keys[1]), "");
+    }
+
+    #[test]
+    fn apply_json_system_classification_and_area() {
+        let mut c = BspConfig::default();
+        assert!(apply_json(
+            &mut c,
+            r#"{"self_id_desc_type":1,"classification_type":1,"ua_category":2,
+                "ua_class":3,"area_count":4,"area_radius":500,
+                "area_ceiling":120.5,"area_floor":10.0}"#,
+        ));
+        assert_eq!(c.self_id_desc_type, 1);
+        assert_eq!(c.classification_type, 1);
+        assert_eq!(c.ua_category, 2);
+        assert_eq!(c.ua_class, 3);
+        assert_eq!(c.area_count, 4);
+        assert_eq!(c.area_radius, 500);
+        assert_eq!(c.area_ceiling, 120.5);
+        assert_eq!(c.area_floor, 10.0);
+
+        // Out-of-range values are ignored, leaving the previous value.
+        assert!(apply_json(
+            &mut c,
+            r#"{"self_id_desc_type":9,"classification_type":9,"ua_category":99,
+                "ua_class":99,"area_count":-1,"area_radius":3000,
+                "area_ceiling":40000.0,"area_floor":-2000.0}"#,
+        ));
+        assert_eq!(c.self_id_desc_type, 1);
+        assert_eq!(c.classification_type, 1);
+        assert_eq!(c.ua_category, 2);
+        assert_eq!(c.ua_class, 3);
+        assert_eq!(c.area_count, 4);
+        assert_eq!(c.area_radius, 500);
+        assert_eq!(c.area_ceiling, 120.5);
+        assert_eq!(c.area_floor, 10.0);
     }
 
     #[test]

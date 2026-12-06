@@ -9,14 +9,24 @@ type Preset = {
 
 const PRESETS_KEY = 'omnirid:presets'
 
-const { isEspConnected, canConfig, proxyFetch } = useEspConnection()
-const { notifyInfo, notifyError } = useNotifications()
+const { isEspConnected, canConfig, proxyFetch, configAuthRequired, configAuthenticated } = useEspConnection()
+const { notifyInfo, notifyError, notifyWarning } = useNotifications()
+const { confirm: securityConfirm } = useSecurityConfirm()
 const toast = useToast()
+
+const isAuthorized = computed(() => !configAuthRequired.value || configAuthenticated.value)
 
 const loadPresets = (): Preset[] => {
   if (!import.meta.client) return []
   try {
-    return JSON.parse(localStorage.getItem(PRESETS_KEY) ?? '[]') as Preset[]
+    const parsed = JSON.parse(localStorage.getItem(PRESETS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is Preset => !!item
+      && typeof item === 'object'
+      && typeof item.id === 'string'
+      && typeof item.name === 'string'
+      && item.config !== null
+      && typeof item.config === 'object')
   } catch {
     return []
   }
@@ -33,8 +43,21 @@ const query = ref('')
 const expandedId = ref<string | null>(null)
 
 const persist = () => {
-  if (import.meta.client) localStorage.setItem(PRESETS_KEY, JSON.stringify(presets.value))
+  if (!import.meta.client) return false
+  try {
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets.value))
+    return true
+  } catch {
+    const message = 'Could not save the preset library. Browser storage may be full or disabled.'
+    toast.add({ title: 'Preset not saved', description: message, icon: 'i-lucide-circle-alert', color: 'error' })
+    notifyError('Preset not saved', message)
+    return false
+  }
 }
+
+const makeId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
+  ? crypto.randomUUID()
+  : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 const filteredPresets = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -83,17 +106,26 @@ const captureFromDevice = async () => {
   }
 }
 
-const savePreset = () => {
+const savePreset = async () => {
   const presetName = name.value.trim()
   if (!presetName || !capturedConfig.value) return
+  const existing = presets.value.find(preset => preset.name.toLowerCase() === presetName.toLowerCase())
+  if (existing) {
+    const replace = await securityConfirm(`A preset named “${existing.name}” already exists.\n\nReplace it with the captured configuration?`)
+    if (!replace) return
+    presets.value = presets.value.filter(preset => preset.id !== existing.id)
+  }
   presets.value.unshift({
-    id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}`,
+    id: makeId(),
     name: presetName,
     notes: notes.value.trim(),
     config: capturedConfig.value,
     createdAt: new Date().toISOString()
   })
-  persist()
+  if (!persist()) {
+    presets.value = presets.value.filter(preset => preset.name !== presetName)
+    return
+  }
   name.value = ''
   notes.value = ''
   capturedConfig.value = null
@@ -107,6 +139,17 @@ const savePreset = () => {
 
 const applyPreset = async (preset: Preset) => {
   if (!canConfig.value || applyingId.value) return
+  if (!isAuthorized.value) {
+    const message = 'Sign in to the device before applying presets.'
+    toast.add({ title: 'Authentication required', description: message, icon: 'i-lucide-lock', color: 'warning' })
+    notifyWarning('Authentication required', message)
+    return
+  }
+  const lockLevel = Number(preset.config.lock_level ?? 0)
+  if (lockLevel >= 1) {
+    const ok = await securityConfirm(`This preset sets lock_level to ${lockLevel}.\n\nLock level 1+ requires an authenticated app session for every configuration change. Lock level 2 is PERMANENT and irreversible.\n\nApply the preset?`)
+    if (!ok) return
+  }
   applyingId.value = preset.id
   try {
     await proxyFetch('api/config', { method: 'POST', body: preset.config, timeout: 8000 })
@@ -140,10 +183,13 @@ const exportPreset = (preset: Preset) => {
   URL.revokeObjectURL(url)
 }
 
-const removePreset = (preset: Preset) => {
+const removePreset = async (preset: Preset) => {
+  const ok = await securityConfirm(`Delete the preset “${preset.name}”?\n\nThis only removes the local copy; the device is not changed.`)
+  if (!ok) return
+  const previous = presets.value
   presets.value = presets.value.filter(item => item.id !== preset.id)
   if (expandedId.value === preset.id) expandedId.value = null
-  persist()
+  if (!persist()) presets.value = previous
 }
 
 const importPreset = async (event: Event) => {
@@ -152,20 +198,29 @@ const importPreset = async (event: Event) => {
   input.value = ''
   if (!file) return
   try {
+    if (file.size > 256 * 1024) throw new Error('The preset file is too large (maximum 256 KB).')
     const parsed = JSON.parse(await file.text()) as Partial<Preset>
-    const config = parsed.config && typeof parsed.config === 'object' ? parsed.config as Record<string, unknown> : null
-    if (!config || !parsed.name) throw new Error('Not a valid OmniRID preset file')
+    const config = parsed.config && typeof parsed.config === 'object' && !Array.isArray(parsed.config)
+      ? parsed.config as Record<string, unknown>
+      : null
+    const presetName = typeof parsed.name === 'string' ? parsed.name.trim() : ''
+    if (!config || !presetName) throw new Error('Not a valid OmniRID preset file')
+    if (Object.keys(config).length === 0) throw new Error('The preset does not contain any configuration fields.')
+    const notes = typeof parsed.notes === 'string' ? parsed.notes : ''
     presets.value.unshift({
-      id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}`,
-      name: parsed.name,
-      notes: parsed.notes ?? '',
+      id: makeId(),
+      name: presetName.slice(0, 60),
+      notes: notes.slice(0, 500),
       config,
       createdAt: new Date().toISOString()
     })
-    persist()
+    if (!persist()) {
+      presets.value = presets.value.filter(preset => preset.name !== presetName.slice(0, 60))
+      return
+    }
     toast.add({
       title: 'Preset imported',
-      description: `${parsed.name} imported into the local library.`,
+      description: `${presetName} imported into the local library.`,
       icon: 'i-lucide-check',
       color: 'success'
     })
@@ -325,7 +380,7 @@ const importPreset = async (event: Event) => {
                 icon="i-lucide-play"
                 label="Apply"
                 :loading="applyingId === preset.id"
-                :disabled="!canConfig || !!applyingId"
+                :disabled="!canConfig || !isAuthorized || !!applyingId"
                 @click="applyPreset(preset)"
               />
               <UButton

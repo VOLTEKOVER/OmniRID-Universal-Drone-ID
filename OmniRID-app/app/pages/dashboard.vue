@@ -16,12 +16,22 @@ interface GeocodingResult {
 }
 
 const { settings, loaded } = useAppSettings()
+const route = useRoute()
 const { configAuthenticated } = useEspConnection()
 const { status: telemetryStatus } = useTelemetry()
 const detections = ref<NearbyDrone[]>([])
 const cityCenter = ref<CityCenter | null>(null)
 const cityError = ref('')
 const resolvingCity = ref(false)
+const deepLinkCenter = computed<CityCenter | null>(() => {
+  const lat = Number(route.query.lat)
+  const lng = Number(route.query.lng)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null
+  if (lat === 0 && lng === 0) return null
+  return { lat, lng }
+})
+const mapZoom = computed(() => deepLinkCenter.value ? 16 : 13)
 const isDevelopment = import.meta.dev
 const isVirtualConnectionActive = computed(() => settings.value.virtualConnection !== 'off')
 const ownDroneEnabled = computed(() => (
@@ -172,9 +182,19 @@ const resolveDefaultCity = async (city: string) => {
 }
 
 watch(
-  [() => loaded.value, () => settings.value.defaultCity],
-  ([isLoaded, city]) => {
-    if (isLoaded) void resolveDefaultCity(city)
+  [() => loaded.value, () => settings.value.defaultCity, deepLinkCenter],
+  ([isLoaded, city, focus]) => {
+    if (!isLoaded) return
+    if (focus) {
+      geocodeController?.abort()
+      geocodeController = null
+      resolvingCity.value = false
+      cityError.value = ''
+      cityCenter.value = focus
+      updateSimulatedDetections()
+      return
+    }
+    void resolveDefaultCity(city)
   },
   { immediate: true }
 )
@@ -201,21 +221,22 @@ onBeforeUnmount(() => {
   <UDashboardPanel
     id="monitor-dashboard"
     class="bg-default"
-    :ui="{ root: 'pt-16', body: 'p-0 overflow-hidden' }"
+    :ui="{ root: 'pt-16', body: '!p-0 !gap-0 overflow-hidden' }"
   >
     <template #body>
-      <div class="relative">
+      <div class="relative h-full min-h-0">
         <ClientOnly>
           <DroneMap
             :nearby-drones="detections"
             :status="ownDroneStatus"
             :own-drone-enabled="ownDroneEnabled"
             :initial-center="cityCenter"
-            height-class="h-[calc(100svh-4rem)]"
+            :initial-zoom="mapZoom"
+            height-class="h-full min-h-0"
             class="rounded-none"
           />
           <template #fallback>
-            <div class="flex h-full items-center justify-center">
+            <div class="flex h-full min-h-0 items-center justify-center">
               <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-muted" />
             </div>
           </template>

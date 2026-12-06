@@ -710,11 +710,11 @@ onBeforeUnmount(() => {
       ref="container"
       class="h-[320px] w-full sm:h-[380px] lg:h-[420px]"
       role="img"
-      aria-label="Modello 3D della scheda OmniRID, trasmettitore Remote ID basato su ESP32, con due uscite antenna"
+      aria-label="3D model of the OmniRID board, an ESP32-based Remote ID transmitter with two antenna outputs"
     />
     <ul
       class="pointer-events-none absolute bottom-2 left-2 m-0 flex list-none flex-wrap gap-1.5 p-0"
-      aria-label="Modalità di trasmissione ASTM Remote ID"
+      aria-label="ASTM Remote ID transmission modes"
     >
       <li
         v-for="m in modes"

@@ -115,6 +115,7 @@ function onBodyClick(event: MouseEvent) {
             v-model="query"
             icon="i-lucide-search"
             placeholder="Search sections..."
+            aria-label="Search guide sections"
             class="w-full sm:max-w-sm"
           />
           <div class="flex items-center justify-between gap-2 sm:justify-end">

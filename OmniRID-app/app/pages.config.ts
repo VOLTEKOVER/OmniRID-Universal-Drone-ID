@@ -51,7 +51,8 @@ export const pageDescriptions: Record<string, string> = {
   'rx-console': 'Receiver console and diagnostic output',
   'rx-logging': 'Capture and export received Remote ID traffic',
   'firmware': 'Flash and update ESP32 firmware via WebSerial or OTA',
-  'guide': 'Full technical guide: protocols, configuration, building, OTA, security, antenna, variants, regulations and contributing'
+  'guide': 'Full technical guide: protocols, configuration, building, OTA, security, antenna, variants, regulations and contributing',
+  'flight-logs': 'Open Mission Planner .tlog, .bin and .log files: flight statistics, altitude, speed, battery, track and event timeline'
 }
 
 export const pageGroups: PageGroup[] = [
@@ -80,6 +81,15 @@ export const pageGroups: PageGroup[] = [
     kind: 'app',
     items: [
       { id: 'dashboard', to: '/dashboard', group: 'monitor', label: 'Dashboard', icon: 'i-lucide-map', kind: 'app', status: 'stable', requiresConnection: false, requiresESP: false, minLockLevel: 0, alwaysAvailable: true }
+    ]
+  },
+  {
+    id: 'flightlog',
+    title: 'Flight Logs',
+    icon: 'i-lucide-chart-line',
+    kind: 'app',
+    items: [
+      { id: 'flight-logs', to: '/flight-logs', group: 'flightlog', label: 'Flight Logs', icon: 'i-lucide-chart-line', kind: 'app', status: 'implemented', requiresConnection: false, requiresESP: false, minLockLevel: 0, alwaysAvailable: true }
     ]
   },
   {

@@ -10,9 +10,9 @@
 
 use rid_interface::input::{InputSample, Transmitter};
 use rid_interface::{
-    CStr, Config, Protocol, State, OPT_DEMO_MODE, OPT_DONT_SAVE_BASIC_ID, OPT_FORCE_ARM_OK,
-    OPT_IDENTITY_READY_GATE, OPT_KALMAN_FILTER, TRANSMIT_BLE4, TRANSMIT_BLE5, TRANSMIT_WIFI_BCN,
-    TRANSMIT_WIFI_NAN,
+    CStr, Config, Identity, Protocol, State, OPT_DEMO_MODE, OPT_DONT_SAVE_BASIC_ID,
+    OPT_FORCE_ARM_OK, OPT_IDENTITY_READY_GATE, OPT_KALMAN_FILTER, TRANSMIT_BLE4, TRANSMIT_BLE5,
+    TRANSMIT_WIFI_BCN, TRANSMIT_WIFI_NAN,
 };
 
 use crate::kalman::{Kalman3d, KalmanCovariance};
@@ -261,6 +261,11 @@ impl Scheduler {
                         let mav_id = input.mavlink_identity.unwrap();
                         if !mav_id.uas_id.c_is_empty() {
                             self.state.identity = mav_id;
+                            // MAVLink relays only Basic ID / Operator ID /
+                            // Self-ID. System-message classification and area
+                            // fields are not parsed from MAVLink, so keep them
+                            // sourced from the local configuration.
+                            Self::apply_system_config(&mut self.state.identity, config);
                         } else {
                             self.build_identity_from_config(config, false);
                         }
@@ -413,6 +418,7 @@ impl Scheduler {
         ident.uas_id = config.uas_id;
         ident.operator_id = config.operator_id;
         ident.self_id_text = config.self_id_text;
+        ident.self_id_desc_type = config.self_id_desc_type;
         ident.id_type = config.id_type;
         ident.ua_type = config.ua_type;
         if !demo {
@@ -420,6 +426,19 @@ impl Scheduler {
             ident.id_type_2 = config.id_type_2;
             ident.ua_type_2 = config.ua_type_2;
         }
+        Self::apply_system_config(ident, config);
+    }
+
+    /// Copies the ASTM F3411-22a System message fields that are sourced from
+    /// local configuration (EU classification and operating area).
+    fn apply_system_config(ident: &mut Identity, config: &Config) {
+        ident.classification_type = config.classification_type;
+        ident.ua_category = config.ua_category;
+        ident.ua_class = config.ua_class;
+        ident.area_count = config.area_count;
+        ident.area_radius = config.area_radius;
+        ident.area_ceiling = config.area_ceiling;
+        ident.area_floor = config.area_floor;
     }
 }
 
@@ -651,6 +670,37 @@ mod tests {
         assert_eq!(s.state.operator_location_type, 1);
         assert_eq!(s.state.gps.operator_lat, 44.0);
         assert_eq!(s.state.operator_position_updated_ms, 1000);
+    }
+
+    #[test]
+    fn mavlink_identity_keeps_configured_system_fields() {
+        let mut s = Scheduler::new();
+        let cfg = Config {
+            classification_type: 1,
+            ua_category: 2,
+            ua_class: 3,
+            area_count: 4,
+            area_radius: 500,
+            area_ceiling: 120.5,
+            area_floor: 10.0,
+            ..Config::default()
+        };
+        let mut rec = Recorder::default();
+        let mut inp = sample(1000, Some(fix()));
+        inp.proto = Protocol::Mavlink;
+        inp.mavlink_identity = Some(Identity {
+            uas_id: fixed_str("MAV-UAS-1"),
+            ..Identity::default()
+        });
+        s.tick(&inp, &cfg, &mut rec);
+        assert!(s.state.identity.uas_id.c_starts_with("MAV-UAS-1"));
+        assert_eq!(s.state.identity.classification_type, 1);
+        assert_eq!(s.state.identity.ua_category, 2);
+        assert_eq!(s.state.identity.ua_class, 3);
+        assert_eq!(s.state.identity.area_count, 4);
+        assert_eq!(s.state.identity.area_radius, 500);
+        assert!((s.state.identity.area_ceiling - 120.5).abs() < 1e-6);
+        assert!((s.state.identity.area_floor - 10.0).abs() < 1e-6);
     }
 
     #[test]

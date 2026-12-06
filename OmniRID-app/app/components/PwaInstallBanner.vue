@@ -31,12 +31,22 @@ const { canInstall, install } = usePwaInstall()
 const { notifyInfo } = useNotifications()
 const dismissed = useState<boolean>('omnirid-pwa-install-dismissed', () => false)
 if (import.meta.client) {
-  dismissed.value = localStorage.getItem('omnirid-pwa-install-dismissed') === '1'
+  try {
+    dismissed.value = localStorage.getItem('omnirid-pwa-install-dismissed') === '1'
+  } catch {
+    // storage unavailable: keep the banner visible
+  }
 }
 
 const dismiss = () => {
   dismissed.value = true
-  if (import.meta.client) localStorage.setItem('omnirid-pwa-install-dismissed', '1')
+  if (import.meta.client) {
+    try {
+      localStorage.setItem('omnirid-pwa-install-dismissed', '1')
+    } catch {
+      // storage unavailable: dismissal lasts for this session only
+    }
+  }
 }
 
 const onInstall = async () => {

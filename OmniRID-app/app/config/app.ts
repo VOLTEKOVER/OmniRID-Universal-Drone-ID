@@ -14,7 +14,7 @@ export function assetUrl(path: string): string {
 }
 
 export const appName = 'OmniRID'
-export const appVersion = 'v0.3'
+export const appVersion = 'v0.4'
 export const appDescription = 'Universal ASTM F3411-22a Open DroneID transmitter for ESP32 with WiFi Beacon, BLE, MAVLink, MSP, NMEA and secure OTA support.'
 export const appTagline = 'Remote ID'
 export const appProject = 'OmniRID-Universal-Drone-ID'

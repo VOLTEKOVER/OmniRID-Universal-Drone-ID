@@ -37,6 +37,10 @@ export const nvsGroups: StorageGroup[] = [
       ['id_type', 'uint8', 'ID type'],
       ['ua_type2', 'uint8', 'Secondary UA type'],
       ['id_type2', 'uint8', 'Secondary ID type'],
+      ['self_id_dt', 'uint8', 'Self-ID description type (0-2)'],
+      ['class_type', 'uint8', 'System classification region (0-7)'],
+      ['ua_cat', 'uint8', 'EU UA category (0-15)'],
+      ['ua_cls', 'uint8', 'EU UA class (0-15)'],
       ['wifi_ch', 'uint8', 'WiFi channel'],
       ['websrv_en', 'uint8', 'Web server enabled (0/1)'],
       ['mav_sysid', 'uint8', 'MAVLink system ID'],
@@ -48,7 +52,9 @@ export const nvsGroups: StorageGroup[] = [
     title: 'Unsigned 32-bit',
     rows: [
       ['options', 'uint32', 'Options bitmask'],
-      ['baud', 'uint32', 'UART baud rate']
+      ['baud', 'uint32', 'UART baud rate'],
+      ['area_cnt', 'uint32', 'Number of aircraft in the group/formation'],
+      ['area_rad', 'uint32', 'Operating area radius (m)']
     ]
   },
   {
@@ -72,7 +78,9 @@ export const nvsGroups: StorageGroup[] = [
       ['bt5_pwr', 'float', 'BLE 5.0 TX power (dBm)'],
       ['op_lat', 'float', 'Operator latitude'],
       ['op_lon', 'float', 'Operator longitude'],
-      ['op_alt', 'float', 'Operator altitude (m)']
+      ['op_alt', 'float', 'Operator altitude (m)'],
+      ['area_ceil', 'float', 'Operating area ceiling (m)'],
+      ['area_floor', 'float', 'Operating area floor (m)']
     ]
   }
 ]

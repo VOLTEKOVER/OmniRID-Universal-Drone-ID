@@ -1,7 +1,6 @@
 <template>
   <UModal
     v-model:open="open"
-    :dismissible="false"
     :ui="{
       content: 'sm:max-w-md'
     }"
@@ -55,7 +54,16 @@
             icon="i-lucide-alert-circle"
           />
 
-          <div class="flex justify-end">
+          <div class="flex justify-end gap-2">
+            <UButton
+              type="button"
+              color="neutral"
+              variant="ghost"
+              :disabled="loading"
+              @click="cancel"
+            >
+              Cancel
+            </UButton>
             <UButton
               type="submit"
               color="primary"
@@ -73,11 +81,19 @@
 </template>
 
 <script setup lang="ts">
-const { configAuthRequired, configAuthenticated, configAuthError, submitConfigAuth } = useEspConnection()
+const { configAuthRequired, configAuthenticated, configAuthError, submitConfigAuth, cancelConfigAuth } = useEspConnection()
 
-const open = computed(() => {
-  return configAuthRequired.value && !configAuthenticated.value
+const open = computed({
+  get: () => configAuthRequired.value && !configAuthenticated.value,
+  set: (value) => {
+    if (!value) cancelConfigAuth()
+  }
 })
+
+const cancel = () => {
+  state.password = ''
+  cancelConfigAuth()
+}
 
 const state = reactive({
   password: ''

@@ -310,13 +310,13 @@ onBeforeUnmount(() => {
               color="primary"
               variant="soft"
               icon="i-lucide-download"
-              label="Richiedi download tracce salvate"
+              label="Request saved route download"
               disabled
               title="Waiting for firmware support to send saved route history to the app."
             />
           </div>
           <p class="border-b border-default px-4 py-2 text-xs text-muted sm:px-5">
-            Il download dallo storico del dispositivo sarà disponibile quando il firmware invierà le tracce alla app.
+            Downloading the device route history will be available once the firmware sends saved routes to the app.
           </p>
 
           <p v-if="trailHistoryError" class="border-b border-error/30 bg-error/5 px-4 py-3 text-sm text-error" role="alert">

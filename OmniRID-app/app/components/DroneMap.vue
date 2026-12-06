@@ -8,9 +8,40 @@ import type {
   LeafletMap,
   LeafletMarker,
   LeafletMarkerCluster,
+  LeafletMouseEvent,
   LeafletPolyline,
   LeafletStatic
 } from '~/types/leaflet'
+import Airspace3DPanel from '~/components/Airspace3DPanel.vue'
+import DashboardLayersPanel from '~/components/DashboardLayersPanel.vue'
+import DashboardWeatherPanel from '~/components/DashboardWeatherPanel.vue'
+import Map3DView from '~/components/Map3DView.vue'
+import MissionPlannerPanel from '~/components/MissionPlannerPanel.vue'
+import type { AdsbAircraft } from '~/composables/useAdsbTraffic'
+import type { OverlayBounds } from '~/composables/useOsmOverlays'
+import { formatDistance } from '~/utils/terrain'
+import {
+  OSM_LAYER_IDS,
+  OSM_LAYER_META,
+  airspaceColor,
+  basemapTileSource,
+  type BasemapId,
+  type MapLayerControl,
+  type OsmLayerId
+} from '~/config/mapLayers'
+import {
+  DFLIGHT_URL,
+  UAS_ALTITUDE_BANDS,
+  droneSkyCheckLink,
+  formatZoneLimits,
+  zoneColor,
+  zoneSeverity,
+  zoneSeverityLabel,
+  zoneSummary,
+  zoneTitle,
+  zonesAtPoint,
+  type UasZoneFeature
+} from '~/config/uasZones'
 
 export interface NearbyDrone {
   id?: string
@@ -79,6 +110,7 @@ const props = withDefaults(defineProps<{
   nearbyDrones?: NearbyDrone[]
   showNearby?: boolean
   initialCenter?: LeafletLatLng | null
+  initialZoom?: number
   ownDroneEnabled?: boolean
 }>(), {
   status: () => ({}),
@@ -86,6 +118,7 @@ const props = withDefaults(defineProps<{
   nearbyDrones: () => [],
   showNearby: true,
   initialCenter: null,
+  initialZoom: 13,
   ownDroneEnabled: false
 })
 
@@ -94,10 +127,16 @@ const colorMode = useColorMode()
 const isDark = computed(() => colorMode.value === 'dark')
 
 const TILE_URLS = {
-  dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  light: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+  dark: basemapTileSource('street', true).url,
+  light: basemapTileSource('street', false).url
 }
-const TILE_ATTRIBUTION = 'Tiles &copy; Esri &mdash; Source: Esri, USGS, NOAA'
+const TILE_ATTRIBUTION = basemapTileSource('street', false).attribution
+const SATELLITE_URL = basemapTileSource('satellite', false).url
+const SATELLITE_ATTRIBUTION = basemapTileSource('satellite', false).attribution
+const TOPO_URL = basemapTileSource('topo', false).url
+const TOPO_ATTRIBUTION = basemapTileSource('topo', false).attribution
+
+const MIN_UAS_ZONE_ZOOM = 9
 
 const LOCAL_JS = '/vendor/leaflet/leaflet.js'
 const LOCAL_CSS = '/vendor/leaflet/leaflet.css'
@@ -105,6 +144,7 @@ const CDN_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
 const CDN_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
 const MAX_HISTORY = 300
 const SAVED_TRAILS_KEY = 'omnirid:dashboard-trails'
+const ROUTE_PREF_KEY = 'omnirid:dashboard-route'
 
 interface RecordedTrail {
   key: string
@@ -137,9 +177,19 @@ let takeoffMarker: LeafletMarker | null = null
 let tileLayer: LeafletLayer | null = null
 const nearbyMarkers = new Map<string, LeafletMarker>()
 let nearbyCluster: LeafletMarkerCluster | null = null
-let airspaceLayer: LeafletGeoJSONLayer | null = null
+const osmLayers = new Map<OsmLayerId, LeafletGeoJSONLayer>()
+const adsbMarkers = new Map<string, LeafletMarker>()
+let rainRadarLayer: LeafletLayer | null = null
+let uasZoneLayer: LeafletGeoJSONLayer | null = null
+let routeLine: LeafletPolyline | null = null
+const routeMarkers: LeafletMarker[] = []
+let measureLine: LeafletPolyline | null = null
+const measureMarkers: LeafletMarker[] = []
+let weatherMarker: LeafletMarker | null = null
 let hashChangeHandler: (() => void) | null = null
-const airspaceFetchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
+const osmFetchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
+const adsbFetchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
+const uasZoneFetchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
 const nearbyPaths = new Map<string, LeafletPolyline>()
 let loadPromise: Promise<LeafletStatic | null> | null = null
 const nearbyHistory = new Map<string, LeafletLatLng[]>()
@@ -150,10 +200,43 @@ const showNearbyLayer = ref(true)
 const showNearbyPanel = ref(false)
 const nearbyFilter = ref<'all' | 'live' | 'unseen'>('all')
 const nearbySort = ref<'last_seen' | 'rssi' | 'distance'>('last_seen')
-const showAirspace = ref(false)
-const airspaceLoading = ref(false)
-const airspaceError = ref('')
-const airspaceFeatureCount = ref(0)
+const basemap = ref<BasemapId>('street')
+const showLayersPanel = ref(false)
+const showWeatherPanel = ref(false)
+const showAirspacePanel = ref(false)
+const showMissionPanel = ref(false)
+const show3DView = ref(false)
+const map3dRef = ref<{ zoomIn: () => void, zoomOut: () => void } | null>(null)
+const planningMode = ref(false)
+const routePoints = ref<LeafletLatLng[]>([])
+const routeAltitudeAgl = ref(50)
+const weatherPoint = ref<LeafletLatLng | null>(null)
+const weatherPickMode = ref(false)
+const measureMode = ref(false)
+const measurePoints = ref<LeafletLatLng[]>([])
+const showRainRadar = ref(false)
+const rainRadarLoading = ref(false)
+const rainRadarError = ref('')
+const rainRadarTime = ref<number | null>(null)
+const rainRadarUrl = ref<string | null>(null)
+const mapCenter = ref<LeafletLatLng>({ lat: 0, lng: 0 })
+const selectedZone = ref<UasZoneFeature | null>(null)
+const {
+  enabled: showUasZones,
+  altitudeBand: zoneAltitude,
+  zones: uasZones,
+  visibleZones: visibleUasZones,
+  loading: uasZonesLoading,
+  error: uasZonesError,
+  truncated: uasZonesTruncated,
+  updatedAt: uasZonesUpdatedAt,
+  restorePrefs: restoreUasZonePrefs,
+  persistPrefs: persistUasZonePrefs,
+  fetchZones: fetchUasZones,
+  clear: clearUasZones
+} = useUasZones()
+const uasZoneCounts = computed(() => zoneSummary(visibleUasZones.value))
+const uasZoneZoomHint = ref('')
 const locateError = ref('')
 const userPosition = ref<LeafletLatLng | null>(null)
 const selectedDrone = ref<NearbyDrone | null>(null)
@@ -164,7 +247,32 @@ const trailName = ref('')
 const savedTrails = ref<SavedTrail[]>([])
 const showSavedTrails = ref(false)
 const trailSaveError = ref('')
-let airspaceController: AbortController | null = null
+let rainController: AbortController | null = null
+let adsbTimer: ReturnType<typeof setInterval> | null = null
+
+const {
+  enabled: osmEnabled,
+  state: osmState,
+  features: osmFeatures,
+  activeCount: activeOsmCount,
+  restorePrefs: restoreOsmPrefs,
+  persistPrefs: persistOsmPrefs,
+  load: loadOsmOverlays,
+  clear: clearOsmOverlay,
+  clearAll: clearOsmOverlays
+} = useOsmOverlays()
+
+const {
+  enabled: adsbEnabled,
+  loading: adsbLoading,
+  error: adsbError,
+  aircraft: adsbAircraft,
+  updatedAt: adsbUpdatedAt,
+  restorePrefs: restoreAdsbPrefs,
+  persistPrefs: persistAdsbPrefs,
+  fetchTraffic: fetchAdsbTraffic,
+  clear: clearAdsbTraffic
+} = useAdsbTraffic()
 
 const loadSeen = () => {
   if (!import.meta.client) return
@@ -391,7 +499,7 @@ const saveRecordedTrails = () => {
   }
   const saved: SavedTrail = {
     id: `${Date.now()}`,
-    name: trailName.value.trim() || `Route ${new Date().toLocaleString()}`,
+    name: trailName.value.trim() || `Route ${new Date().toLocaleString('en-GB')}`,
     savedAt: Date.now(),
     tracks
   }
@@ -554,6 +662,360 @@ const bearing = (lat1: number, lon1: number, lat2: number, lon2: number) => {
   let brng = toDeg(Math.atan2(y, x))
   brng = (brng + 360) % 360
   return brng
+}
+
+const measureTotalM = computed(() => {
+  let total = 0
+  for (let i = 1; i < measurePoints.value.length; i++) {
+    const a = measurePoints.value[i - 1]!
+    const b = measurePoints.value[i]!
+    total += haversine(a.lat, a.lng, b.lat, b.lng)
+  }
+  return total
+})
+const measureBearing = computed(() => {
+  if (measurePoints.value.length < 2) return null
+  const first = measurePoints.value[0]!
+  const last = measurePoints.value[measurePoints.value.length - 1]!
+  return bearing(first.lat, first.lng, last.lat, last.lng)
+})
+const airspacePosition = computed<LeafletLatLng | null>(() => {
+  const position = currentPosition()
+  if (position) return position
+  if (Math.abs(mapCenter.value.lat) > 0.0001 || Math.abs(mapCenter.value.lng) > 0.0001) return mapCenter.value
+  return null
+})
+
+const map3dCenter = computed<LeafletLatLng>(() => mapCenter.value)
+
+const map3dDrone = computed(() => {
+  if (!props.ownDroneEnabled) return null
+  const position = currentPosition()
+  if (!position) return null
+  const rawAgl = Number(props.status?.alt)
+  const rawMsl = Number(props.status?.alt_msl ?? props.status?.altitude_msl)
+  return {
+    lat: position.lat,
+    lng: position.lng,
+    altitudeAgl: props.status?.gps_valid && Number.isFinite(rawAgl) ? rawAgl : null,
+    altitudeMsl: Number.isFinite(rawMsl) ? rawMsl : null
+  }
+})
+
+const map3dNearby = computed(() => (showNearbyLayer.value ? (props.nearbyDrones ?? []) : [])
+  .map((drone) => {
+    const lat = Number(drone.lat)
+    const lng = Number(drone.lng ?? drone.lon ?? drone.longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+    return {
+      id: nearbyKey(drone),
+      lat,
+      lng,
+      alt: drone.alt,
+      altitude: drone.altitude
+    }
+  })
+  .filter((drone): drone is NonNullable<typeof drone> => drone !== null))
+
+const map3dTakeoff = computed(() => takeoffPosition())
+
+const set3DView = (value: boolean) => {
+  if (show3DView.value === value) return
+  show3DView.value = value
+  if (!value) return
+  if (showUasZones.value) void loadUasZones()
+  if (activeOsmCount.value) void refreshOsmLayers()
+}
+
+const zoomMap = (delta: number) => {
+  if (show3DView.value) {
+    if (delta > 0) map3dRef.value?.zoomIn()
+    else map3dRef.value?.zoomOut()
+    return
+  }
+  if (!map) return
+  map.setZoom(Math.max(0, Math.min(22, map.getZoom() + delta)))
+}
+
+const persistRoutePrefs = () => {
+  if (!import.meta.client) return
+  try {
+    localStorage.setItem(ROUTE_PREF_KEY, JSON.stringify({
+      points: routePoints.value.map(point => ({ lat: point.lat, lng: point.lng })),
+      altitudeAgl: routeAltitudeAgl.value
+    }))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+const loadRoutePrefs = () => {
+  if (!import.meta.client) return
+  try {
+    const raw = localStorage.getItem(ROUTE_PREF_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { points?: unknown, altitudeAgl?: unknown }
+    const points = Array.isArray(parsed.points)
+      ? parsed.points
+          .map(point => ({ lat: Number((point as Record<string, unknown>).lat), lng: Number((point as Record<string, unknown>).lng) }))
+          .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lng) && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180)
+      : []
+    routePoints.value = points
+    const altitude = Number(parsed.altitudeAgl)
+    if (Number.isFinite(altitude)) routeAltitudeAgl.value = Math.max(0, Math.min(500, Math.round(altitude)))
+  } catch {
+    /* ignore malformed saved route */
+  }
+}
+
+const setRouteAltitude = (value: number) => {
+  if (!Number.isFinite(value)) return
+  routeAltitudeAgl.value = Math.max(0, Math.min(500, Math.round(value)))
+}
+
+const removeRouteLayers = () => {
+  if (map) {
+    routeMarkers.forEach(marker => map?.removeLayer(marker))
+    if (routeLine) map.removeLayer(routeLine)
+  }
+  routeMarkers.length = 0
+  routeLine = null
+}
+
+const waypointIcon = (index: number, color: string) => {
+  if (!link) return undefined
+  return link.divIcon({
+    className: 'cd-waypoint-icon',
+    html: `<span style="background:${color};border-color:#fff8">${index + 1}</span>`,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10]
+  })
+}
+
+const renderPlanningRoute = () => {
+  if (!map || !link) return
+  removeRouteLayers()
+  if (routePoints.value.length > 1) {
+    routeLine = link.polyline(routePoints.value, {
+      color: '#f59e0b',
+      weight: 3,
+      opacity: 0.9,
+      dashArray: '6 4'
+    }).addTo(map)
+  }
+  routePoints.value.forEach((point, index) => {
+    const marker = link!.marker(point, {
+      icon: waypointIcon(index, index === 0 ? '#22c55e' : '#f59e0b'),
+      bubblingMouseEvents: false
+    }).addTo(map!)
+    routeMarkers.push(marker)
+  })
+}
+
+const addRoutePoint = (point: LeafletLatLng) => {
+  routePoints.value = [...routePoints.value, { lat: point.lat, lng: point.lng }]
+  renderPlanningRoute()
+}
+
+const addOwnPositionToRoute = () => {
+  const position = currentPosition()
+  if (position) addRoutePoint(position)
+}
+
+const removeRoutePoint = (index: number) => {
+  routePoints.value = routePoints.value.filter((_, i) => i !== index)
+  renderPlanningRoute()
+}
+
+const clearRoute = () => {
+  routePoints.value = []
+  removeRouteLayers()
+}
+
+const fitRoute = () => {
+  if (!map || routePoints.value.length < 2) return
+  map.fitBounds(routePoints.value, { padding: [40, 40], maxZoom: 16 })
+}
+
+const exportRouteGpx = () => {
+  const points = routePoints.value
+  if (!points.length) return
+  const waypoints = points.map((point, index) =>
+    `  <wpt lat="${point.lat.toFixed(7)}" lon="${point.lng.toFixed(7)}"><name>WP${index + 1}</name></wpt>`
+  ).join('\n')
+  const track = points.map(point => `      <trkpt lat="${point.lat.toFixed(7)}" lon="${point.lng.toFixed(7)}" />`).join('\n')
+  const gpx = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="OmniRID" xmlns="http://www.topografix.com/GPX/1/1">',
+    '  <metadata><name>OmniRID mission route</name></metadata>',
+    waypoints,
+    '  <trk><name>OmniRID mission route</name><trkseg>',
+    track,
+    '  </trkseg></trk>',
+    '</gpx>'
+  ].filter(Boolean).join('\n')
+  const blob = new Blob([gpx], { type: 'application/gpx+xml' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'omnirid-mission-route.gpx'
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+const removeMeasureLayers = () => {
+  if (map) {
+    measureMarkers.forEach(marker => map?.removeLayer(marker))
+    if (measureLine) map.removeLayer(measureLine)
+  }
+  measureMarkers.length = 0
+  measureLine = null
+}
+
+const renderMeasure = () => {
+  if (!map || !link) return
+  removeMeasureLayers()
+  if (measurePoints.value.length > 1) {
+    measureLine = link.polyline(measurePoints.value, {
+      color: '#f43f5e',
+      weight: 3,
+      opacity: 0.95
+    }).addTo(map)
+  }
+  measurePoints.value.forEach((point, index) => {
+    const marker = link!.marker(point, {
+      icon: waypointIcon(index, '#f43f5e'),
+      bubblingMouseEvents: false
+    }).addTo(map!)
+    measureMarkers.push(marker)
+  })
+}
+
+const clearMeasure = () => {
+  measurePoints.value = []
+  measureMode.value = false
+  removeMeasureLayers()
+}
+
+const renderWeatherPoint = () => {
+  if (!map || !link) return
+  if (weatherMarker) {
+    map.removeLayer(weatherMarker)
+    weatherMarker = null
+  }
+  if (!weatherPoint.value) return
+  weatherMarker = link.marker(weatherPoint.value, {
+    icon: link.divIcon({
+      className: 'cd-weather-point-icon',
+      html: '<span class="cd-map-weather-pin"></span>',
+      iconSize: [22, 22],
+      iconAnchor: [11, 20]
+    }),
+    bubblingMouseEvents: false
+  }).addTo(map)
+}
+
+const applyMapPoint = (point: LeafletLatLng) => {
+  if (weatherPickMode.value) {
+    weatherPoint.value = point
+    weatherPickMode.value = false
+    renderWeatherPoint()
+    return
+  }
+  if (measureMode.value) {
+    measurePoints.value = [...measurePoints.value, point]
+    renderMeasure()
+    return
+  }
+  if (planningMode.value) {
+    addRoutePoint(point)
+  }
+}
+
+const handleMapClick = (event: LeafletMouseEvent) => {
+  applyMapPoint({ lat: event.latlng.lat, lng: event.latlng.lng })
+}
+
+const handleMap3DClick = (point: { lat: number, lng: number }) => {
+  applyMapPoint({ lat: point.lat, lng: point.lng })
+}
+
+const closeOtherPanels = (except: 'layers' | 'weather' | 'airspace' | 'mission') => {
+  if (except !== 'layers') showLayersPanel.value = false
+  if (except !== 'weather') showWeatherPanel.value = false
+  if (except !== 'airspace') showAirspacePanel.value = false
+  if (except !== 'mission') showMissionPanel.value = false
+}
+
+const toggleLayersPanel = () => {
+  const next = !showLayersPanel.value
+  closeOtherPanels('layers')
+  showLayersPanel.value = next
+}
+
+const toggleWeatherPanel = () => {
+  const next = !showWeatherPanel.value
+  closeOtherPanels('weather')
+  showWeatherPanel.value = next
+  if (!next) weatherPickMode.value = false
+}
+
+const startWeatherPick = () => {
+  showWeatherPanel.value = true
+  showLayersPanel.value = false
+  showAirspacePanel.value = false
+  showMissionPanel.value = false
+  planningMode.value = false
+  measureMode.value = false
+  weatherPickMode.value = true
+}
+
+const clearWeatherPoint = () => {
+  weatherPoint.value = null
+  renderWeatherPoint()
+}
+
+const toggleAirspacePanel = () => {
+  const next = !showAirspacePanel.value
+  closeOtherPanels('airspace')
+  showAirspacePanel.value = next
+  if (!next) return
+  planningMode.value = false
+  weatherPickMode.value = false
+  measureMode.value = false
+  if (!showUasZones.value) {
+    showUasZones.value = true
+    persistUasZonePrefs()
+  }
+  void loadUasZones(true)
+}
+
+const toggleMissionPanel = () => {
+  const next = !showMissionPanel.value
+  closeOtherPanels('mission')
+  showMissionPanel.value = next
+  planningMode.value = next
+  if (!next) return
+  weatherPickMode.value = false
+  measureMode.value = false
+  if (!routePoints.value.length) {
+    const position = currentPosition()
+    if (position) addRoutePoint(position)
+  }
+}
+
+const toggleMeasureMode = () => {
+  if (!measureMode.value) {
+    clearMeasure()
+    measureMode.value = true
+    planningMode.value = false
+    weatherPickMode.value = false
+    showLayersPanel.value = false
+    showWeatherPanel.value = false
+    showMissionPanel.value = false
+  } else {
+    measureMode.value = false
+  }
 }
 
 const getOwnPos = () => {
@@ -856,6 +1318,20 @@ const selectDetection = (drone: NearbyDrone) => {
   }
 }
 
+const tileSource = (): { url: string, attribution: string, maxZoom: number } => {
+  if (basemap.value === 'satellite') {
+    return { url: SATELLITE_URL, attribution: SATELLITE_ATTRIBUTION, maxZoom: 19 }
+  }
+  if (basemap.value === 'topo') {
+    return { url: TOPO_URL, attribution: TOPO_ATTRIBUTION, maxZoom: 17 }
+  }
+  return {
+    url: TILE_URLS[isDark.value ? 'dark' : 'light'],
+    attribution: TILE_ATTRIBUTION,
+    maxZoom: 19
+  }
+}
+
 const addTileLayer = () => {
   if (!link || !map) return
   const leaflet = link
@@ -865,10 +1341,10 @@ const addTileLayer = () => {
     tileLayer = null
   }
   tileLoadFailed.value = false
-  const url = TILE_URLS[isDark.value ? 'dark' : 'light']
-  const layer = leaflet.tileLayer(url, {
-    maxZoom: 19,
-    attribution: TILE_ATTRIBUTION
+  const source = tileSource()
+  const layer = leaflet.tileLayer(source.url, {
+    maxZoom: source.maxZoom,
+    attribution: source.attribution
   })
   tileLayer = layer
   layer.addTo(theMap)
@@ -878,233 +1354,550 @@ const addTileLayer = () => {
   })
 }
 
-interface GeoJsonFeature {
-  type: string
-  properties?: Record<string, unknown>
-  geometry?: unknown
+const setBasemap = (id: BasemapId) => {
+  basemap.value = id
+  addTileLayer()
 }
 
-type Coordinate = [number, number]
-
-interface OsmGeometryPoint {
-  lat: number
-  lon: number
+const formatMapTime = (value: number | null): string => {
+  if (!value) return ''
+  return new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-interface OsmMember {
-  type?: string
-  role?: string
-  geometry?: OsmGeometryPoint[]
+const osmBounds = (): OverlayBounds | null => {
+  if (!map) return null
+  const bounds = map.getBounds()
+  const sw = bounds.getSouthWest()
+  const ne = bounds.getNorthEast()
+  return { minLat: sw.lat, minLon: sw.lng, maxLat: ne.lat, maxLon: ne.lng }
 }
 
-interface OsmElement {
-  type?: string
-  id?: number
-  tags?: Record<string, string>
-  geometry?: OsmGeometryPoint[]
-  members?: OsmMember[]
+const removeOsmLayer = (id: OsmLayerId) => {
+  const layer = osmLayers.get(id)
+  if (layer && map) map.removeLayer(layer)
+  osmLayers.delete(id)
 }
 
-interface OsmResponse {
-  elements?: OsmElement[]
-  remark?: string
+const osmPointIcon = (color: string): LeafletIcon | undefined => {
+  if (!link) return undefined
+  return link.divIcon({
+    className: 'cd-cardiv',
+    html: `<span class="cd-map-osm-point" style="background:${color};box-shadow:0 0 0 3px ${color}33"></span>`,
+    iconSize: [12, 12],
+    iconAnchor: [6, 6]
+  })
 }
 
-const AIRSPACE_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
-]
+const osmFeatureTags = (feature: unknown): Record<string, string> =>
+  ((feature as { properties?: Record<string, string> } | null)?.properties ?? {})
 
-const sameCoordinate = (a: Coordinate, b: Coordinate) => a[0] === b[0] && a[1] === b[1]
-
-const joinRings = (segments: Coordinate[][]): Coordinate[][] => {
-  const remaining = segments.filter(segment => segment.length > 1).map(segment => [...segment])
-  const rings: Coordinate[][] = []
-
-  while (remaining.length) {
-    const ring = remaining.shift()!
-    let joined = true
-    while (!sameCoordinate(ring[0]!, ring[ring.length - 1]!) && joined) {
-      joined = false
-      for (let i = 0; i < remaining.length; i++) {
-        const segment = remaining[i]!
-        const first = ring[0]!
-        const last = ring[ring.length - 1]!
-        const segmentFirst = segment[0]!
-        const segmentLast = segment[segment.length - 1]!
-        if (sameCoordinate(last, segmentFirst)) {
-          ring.push(...segment.slice(1))
-        } else if (sameCoordinate(last, segmentLast)) {
-          ring.push(...segment.slice(0, -1).reverse())
-        } else if (sameCoordinate(first, segmentLast)) {
-          ring.unshift(...segment.slice(0, -1))
-        } else if (sameCoordinate(first, segmentFirst)) {
-          ring.unshift(...segment.slice(1).reverse())
-        } else {
-          continue
-        }
-        remaining.splice(i, 1)
-        joined = true
-        break
-      }
-    }
-    if (ring.length > 3 && sameCoordinate(ring[0]!, ring[ring.length - 1]!)) rings.push(ring)
-  }
-
-  return rings
-}
-
-const osmAirspaceFeature = (element: OsmElement): GeoJsonFeature | null => {
-  const tags = element.tags ?? {}
-  const properties = {
-    ...tags,
-    type: tags.airspace ?? tags.military ?? tags.boundary ?? 'airspace'
-  }
-  const toCoordinates = (points: OsmGeometryPoint[] | undefined): Coordinate[] =>
-    (points ?? []).map(point => [point.lon, point.lat])
-
-  if (element.type === 'way') {
-    const coordinates = toCoordinates(element.geometry)
-    if (coordinates.length < 2) return null
-    const first = coordinates[0]!
-    const last = coordinates[coordinates.length - 1]!
-    if (coordinates.length > 3 && sameCoordinate(first, last)) {
-      return { type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [coordinates] } }
-    }
-    return { type: 'Feature', properties, geometry: { type: 'LineString', coordinates } }
-  }
-
-  if (element.type === 'relation') {
-    const outerSegments = (element.members ?? [])
-      .filter(member => member.type === 'way' && (member.role === 'outer' || !member.role))
-      .map(member => toCoordinates(member.geometry))
-    const rings = joinRings(outerSegments)
-    if (rings.length) {
-      return { type: 'Feature', properties, geometry: { type: 'MultiPolygon', coordinates: rings.map(ring => [ring]) } }
-    }
-  }
-  return null
-}
-
-const fetchAirspace = async () => {
-  if (!import.meta.client || !link || !map || !showAirspace.value) return
-  airspaceController?.abort()
-  airspaceController = null
-  airspaceLoading.value = false
-  if (airspaceLayer) map.removeLayer(airspaceLayer)
-  airspaceLayer = null
-  airspaceFeatureCount.value = 0
-
-  if (map.getZoom() < 7) {
-    airspaceError.value = 'Locate this device or zoom in to a local area to load airspace data.'
-    return
-  }
-
-  const controller = new AbortController()
-  airspaceController = controller
-  airspaceLoading.value = true
-  airspaceError.value = ''
-  let timedOut = false
-  const timeout = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, 20000)
-
-  try {
-    const bounds = map.getBounds()
-    const sw = bounds.getSouthWest()
-    const ne = bounds.getNorthEast()
-    const bbox = `${sw.lat},${sw.lng},${ne.lat},${ne.lng}`
-    const query = `[out:json][timeout:18];(nwr["boundary"="airspace"](${bbox});nwr["airspace"](${bbox});nwr["military"~"danger_area|restricted_area|range|training_area"](${bbox});nwr["aeroway"~"no_fly_zone|restricted"](${bbox}););out geom;`
-    let data: OsmResponse | null = null
-    let lastError: Error | null = null
-    for (const endpoint of AIRSPACE_ENDPOINTS) {
-      try {
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'accept': 'application/json', 'Content-Type': 'text/plain;charset=UTF-8' },
-          body: query,
-          signal: controller.signal
-        })
-        if (!response.ok) throw new Error(`Airspace service returned HTTP ${response.status}`)
-        const result = await response.json() as OsmResponse
-        if (result.remark) throw new Error(`Airspace service: ${result.remark}`)
-        data = result
-        break
-      } catch (error) {
-        if (controller.signal.aborted) throw error
-        lastError = error instanceof Error ? error : new Error('Unable to load airspace data.')
-      }
-    }
-    if (!data) throw lastError ?? new Error('Airspace services are unavailable.')
-
-    const features = (data.elements ?? [])
-      .map(osmAirspaceFeature)
-      .filter((feature): feature is GeoJsonFeature => feature !== null)
-    if (controller.signal.aborted || map === null || !showAirspace.value) return
-
-    if (airspaceLayer) map.removeLayer(airspaceLayer)
-    airspaceLayer = null
-    airspaceFeatureCount.value = features.length
-    if (features.length && link.geoJSON) {
-      airspaceLayer = link.geoJSON({ type: 'FeatureCollection', features }, {
-        style: (feature: unknown) => {
-          const properties = (feature as GeoJsonFeature | null)?.properties ?? {}
-          const classification = String(
-            properties.airspace
-            ?? properties.military
-            ?? properties.restriction
-            ?? properties.airspace_class
-            ?? properties.icao
-            ?? properties.boundary
-            ?? properties.type
-            ?? ''
-          ).toUpperCase()
-          const color = /PROHIBIT|RESTRICT|DANGER|NO.?FLY|(^|[^A-Z])[PRD]([^A-Z]|$)/.test(classification) ? '#ef4444' : '#f59e0b'
-          return { color, weight: 2, fillColor: color, fillOpacity: 0.2 }
-        }
-      })
-      airspaceLayer.addTo(map)
-    }
-  } catch (error) {
-    if (showAirspace.value && (timedOut || !controller.signal.aborted)) {
-      airspaceError.value = timedOut
-        ? 'Airspace data request timed out. Try again or zoom in closer.'
-        : error instanceof Error ? error.message : 'Unable to load airspace data.'
-    }
-  } finally {
-    clearTimeout(timeout)
-    if (airspaceController === controller) {
-      airspaceController = null
-      airspaceLoading.value = false
-    }
+const osmStyle = (id: OsmLayerId, feature: unknown): Record<string, unknown> => {
+  const tags = osmFeatureTags(feature)
+  const color = id === 'airspace' ? airspaceColor(tags) : OSM_LAYER_META[id].color
+  const isLine = id === 'transport' || id === 'obstacles'
+  return {
+    color,
+    weight: id === 'transport' ? 2.5 : id === 'airspace' ? 2 : 1.5,
+    opacity: 0.85,
+    fillColor: color,
+    fillOpacity: isLine ? 0 : id === 'airspace' ? 0.15 : 0.18,
+    dashArray: id === 'protected' ? '5 4' : undefined
   }
 }
 
-const scheduleAirspaceFetch = () => {
-  if (airspaceFetchTimeout.value) clearTimeout(airspaceFetchTimeout.value)
-  airspaceFetchTimeout.value = setTimeout(fetchAirspace, 900)
+const osmDetailLines = (id: OsmLayerId, tags: Record<string, string>): string[] => {
+  const lines: string[] = []
+  const add = (label: string, value: string | undefined) => {
+    if (value) lines.push(`${label}: ${value}`)
+  }
+
+  if (id === 'airspace') {
+    add('Type', tags.airspace || tags.military || tags.boundary)
+    add('Class', tags.airspace_class || tags.icao_class)
+    add('Limits', [tags.lower_limit, tags.upper_limit].filter(Boolean).join(' → '))
+  } else if (id === 'airports') {
+    add('ICAO', tags.icao)
+    add('IATA', tags.iata)
+    add('Type', tags['aerodrome:type'] || tags.aeroway)
+    add('Elevation', tags.ele ? `${tags.ele} m` : undefined)
+  } else if (id === 'obstacles') {
+    add('Type', tags.man_made || tags.power || tags['generator:source'])
+    add('Height', tags.height)
+  } else if (id === 'sensitive') {
+    add('Type', tags.landuse || tags.amenity || tags.power || tags.leisure || tags.building)
+  } else if (id === 'transport') {
+    add('Type', tags.railway || tags.highway)
+    add('Ref', tags.ref)
+  } else if (id === 'protected') {
+    add('Type', tags.boundary || tags.leisure || tags.protect_class)
+  } else if (id === 'residential') {
+    add('Land use', tags.landuse)
+  }
+
+  add('Operator', tags.operator)
+  return lines
 }
 
-const toggleAirspace = () => {
-  showAirspace.value = !showAirspace.value
-  airspaceError.value = ''
-  if (!showAirspace.value) {
-    airspaceController?.abort()
-    airspaceController = null
-    airspaceLoading.value = false
-    airspaceFeatureCount.value = 0
-    if (airspaceLayer && map) map.removeLayer(airspaceLayer)
-    airspaceLayer = null
+const buildOsmPopup = (id: OsmLayerId, feature: unknown): string => {
+  const tags = osmFeatureTags(feature)
+  const title = tags.name || tags['name:en'] || tags.ref || OSM_LAYER_META[id].label
+  const lines = osmDetailLines(id, tags)
+  return [
+    '<div style="font-family:ui-monospace,monospace;font-size:11px;line-height:1.45;max-width:220px">',
+    `<b>${escapeZoneHtml(title)}</b>`,
+    ...lines.map(line => `<div style="margin-top:2px">${escapeZoneHtml(line)}</div>`),
+    '</div>'
+  ].join('')
+}
+
+const renderOsmLayer = (id: OsmLayerId) => {
+  if (!map || !link) return
+  removeOsmLayer(id)
+  if (!osmEnabled[id]) return
+  const features = osmFeatures.value[id]
+  if (!features.length) return
+  const leaflet = link
+  if (!leaflet.geoJSON) return
+  const meta = OSM_LAYER_META[id]
+  const layer = leaflet.geoJSON({ type: 'FeatureCollection', features }, {
+    style: (feature: unknown) => osmStyle(id, feature),
+    pointToLayer: (_feature: unknown, latlng: LeafletLatLng) => leaflet.marker(latlng, {
+      icon: osmPointIcon(meta.color),
+      title: meta.label
+    }),
+    onEachFeature: (feature: unknown, featureLayer: GeoJsonFeatureLayer) => {
+      featureLayer.bindPopup?.(buildOsmPopup(id, feature))
+    }
+  })
+  layer.addTo(map)
+  osmLayers.set(id, layer)
+}
+
+const renderOsmLayers = () => {
+  for (const id of OSM_LAYER_IDS) renderOsmLayer(id)
+}
+
+const refreshOsmLayers = async (force = false) => {
+  if (!map) return
+  const bounds = osmBounds()
+  if (!bounds) return
+  await loadOsmOverlays(bounds, map.getZoom(), force)
+  if (!map) return
+  renderOsmLayers()
+}
+
+const scheduleOsmLoad = (delay = 900) => {
+  if (osmFetchTimeout.value) clearTimeout(osmFetchTimeout.value)
+  osmFetchTimeout.value = setTimeout(() => {
+    osmFetchTimeout.value = null
+    void refreshOsmLayers()
+  }, delay)
+}
+
+const toggleOsmLayer = (id: OsmLayerId) => {
+  osmEnabled[id] = !osmEnabled[id]
+  persistOsmPrefs()
+  if (!osmEnabled[id]) {
+    removeOsmLayer(id)
+    clearOsmOverlay(id)
     return
   }
   if (!map) return
-  fetchAirspace()
-  if (!map._airspaceBound) {
-    map.on('moveend', scheduleAirspaceFetch)
-    map._airspaceBound = true
+  void refreshOsmLayers(true)
+}
+
+const buildAdsbPopup = (item: AdsbAircraft): string => {
+  const callsign = (item.flight || item.r || item.hex || '').trim()
+  const type = [item.t, item.desc].filter(Boolean).join(' · ')
+  const altitudeRaw = Number(item.alt_baro)
+  const altitude = item.alt_baro === 'ground'
+    ? 'On ground'
+    : Number.isFinite(altitudeRaw) ? `${Math.round(altitudeRaw).toLocaleString('en-US')} ft` : ''
+  const speed = Number.isFinite(Number(item.gs)) ? `${Math.round(Number(item.gs))} kt` : ''
+  const distance = Number.isFinite(Number(item.dst)) ? `${Number(item.dst).toFixed(1)} NM` : ''
+  const lines = [type, altitude, speed, distance, item.ownOp].filter(Boolean)
+  return [
+    '<div style="font-family:ui-monospace,monospace;font-size:11px;line-height:1.45;max-width:200px">',
+    `<b>${escapeZoneHtml(callsign || 'ADS-B aircraft')}</b>`,
+    ...lines.map(line => `<div style="margin-top:2px">${escapeZoneHtml(String(line))}</div>`),
+    '</div>'
+  ].join('')
+}
+
+const removeAdsbLayers = () => {
+  if (map) {
+    for (const marker of adsbMarkers.values()) map.removeLayer(marker)
+  }
+  adsbMarkers.clear()
+}
+
+const renderAdsb = () => {
+  if (!map || !link) return
+  if (!adsbEnabled.value) {
+    removeAdsbLayers()
+    return
+  }
+  const leaflet = link
+  const seen = new Set<string>()
+  for (const item of adsbAircraft.value) {
+    if (!Number.isFinite(item.lat) || !Number.isFinite(item.lon)) continue
+    const key = item.hex || `${item.lat},${item.lon}`
+    seen.add(key)
+    const track = Number(item.track)
+    const icon = leaflet.divIcon({
+      className: 'cd-cardiv',
+      html: `<div class="cd-map-adsb" style="transform:rotate(${Number.isFinite(track) ? track : 0}deg)"><span></span></div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    })
+    const marker = adsbMarkers.get(key)
+    if (marker) {
+      marker.setLatLng([item.lat, item.lon])
+      marker.setIcon(icon)
+      marker.setPopupContent(buildAdsbPopup(item))
+    } else {
+      const created = leaflet.marker([item.lat, item.lon], { icon })
+      created.bindPopup(buildAdsbPopup(item))
+      created.addTo(map)
+      adsbMarkers.set(key, created)
+    }
+  }
+  for (const [key, marker] of adsbMarkers) {
+    if (seen.has(key)) continue
+    map.removeLayer(marker)
+    adsbMarkers.delete(key)
   }
 }
+
+const refreshAdsb = async (force = false) => {
+  if (!hasLinkPosition.value) return
+  await fetchAdsbTraffic(linkPosition.value, 100, force)
+  renderAdsb()
+}
+
+const scheduleAdsbRefresh = () => {
+  if (adsbFetchTimeout.value) clearTimeout(adsbFetchTimeout.value)
+  adsbFetchTimeout.value = setTimeout(() => {
+    adsbFetchTimeout.value = null
+    if (adsbEnabled.value) void refreshAdsb()
+  }, 1500)
+}
+
+const toggleAdsb = () => {
+  adsbEnabled.value = !adsbEnabled.value
+  persistAdsbPrefs()
+  if (!adsbEnabled.value) {
+    if (adsbFetchTimeout.value) clearTimeout(adsbFetchTimeout.value)
+    adsbFetchTimeout.value = null
+    removeAdsbLayers()
+    return
+  }
+  renderAdsb()
+  void refreshAdsb(true)
+}
+
+const removeRainRadar = () => {
+  if (map && rainRadarLayer) map.removeLayer(rainRadarLayer)
+  rainRadarLayer = null
+  rainRadarUrl.value = null
+}
+
+interface RainViewerFrame {
+  path?: string
+  time?: number
+}
+
+interface RainViewerPayload {
+  radar?: { past?: RainViewerFrame[] }
+}
+
+const loadRainRadar = async () => {
+  if (!map || !link) return
+  rainController?.abort()
+  rainController = null
+  removeRainRadar()
+  if (!showRainRadar.value) return
+
+  const abort = new AbortController()
+  rainController = abort
+  rainRadarLoading.value = true
+  rainRadarError.value = ''
+  const timeout = setTimeout(() => abort.abort(), 15_000)
+
+  try {
+    const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: abort.signal })
+    if (!response.ok) throw new Error(`Rain radar service returned HTTP ${response.status}.`)
+    const payload = await response.json() as RainViewerPayload
+    const frame = payload.radar?.past?.at(-1)
+    if (!frame?.path) throw new Error('No precipitation radar frames are available.')
+    if (abort.signal.aborted || !map || !link) return
+    const url = `https://tilecache.rainviewer.com${frame.path}/256/{z}/{x}/{y}/2/1_1.png`
+    rainRadarUrl.value = url
+    rainRadarLayer = link.tileLayer(url, {
+      opacity: 0.55,
+      maxNativeZoom: 12,
+      maxZoom: 19,
+      attribution: 'Radar &copy; <a href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer">RainViewer</a>'
+    })
+    rainRadarLayer.addTo(map)
+    rainRadarTime.value = frame.time ? frame.time * 1000 : Date.now()
+  } catch (caught) {
+    if (rainController !== abort) return
+    rainRadarError.value = abort.signal.aborted
+      ? 'Rain radar request timed out.'
+      : caught instanceof Error ? caught.message : 'Unable to load rain radar.'
+    rainRadarTime.value = null
+    rainRadarUrl.value = null
+  } finally {
+    clearTimeout(timeout)
+    if (rainController === abort) {
+      rainController = null
+      rainRadarLoading.value = false
+    }
+  }
+}
+
+const toggleRainRadar = () => {
+  showRainRadar.value = !showRainRadar.value
+  if (!showRainRadar.value) {
+    rainController?.abort()
+    rainController = null
+    rainRadarLoading.value = false
+    removeRainRadar()
+    return
+  }
+  void loadRainRadar()
+}
+
+const layerControls = computed<MapLayerControl[]>(() => {
+  const controls: MapLayerControl[] = OSM_LAYER_IDS.map((id) => {
+    const meta = OSM_LAYER_META[id]
+    const state = osmState[id]
+    const details = [
+      state.updatedAt ? `Updated ${formatMapTime(state.updatedAt)}` : '',
+      state.truncated ? 'Truncated: zoom in for full detail' : ''
+    ].filter(Boolean)
+    return {
+      id: `osm:${id}`,
+      group: meta.group,
+      label: meta.label,
+      description: meta.description,
+      icon: meta.icon,
+      enabled: osmEnabled[id],
+      loading: state.loading,
+      error: state.error,
+      count: state.count,
+      detail: details.join(' · '),
+      refreshable: true
+    }
+  })
+
+  controls.push({
+    id: 'adsb',
+    group: 'traffic',
+    label: 'Live aircraft (ADS-B)',
+    description: 'Community ADS-B/MLAT traffic around the receiver. FLARM and radar-only targets are not included.',
+    icon: 'i-lucide-plane-takeoff',
+    enabled: adsbEnabled.value,
+    loading: adsbLoading.value,
+    error: adsbError.value,
+    count: adsbAircraft.value.length,
+    detail: adsbUpdatedAt.value
+      ? `Updated ${formatMapTime(adsbUpdatedAt.value)} · 100 requests/day`
+      : 'Refreshes every 15 minutes while enabled',
+    refreshable: true
+  })
+
+  controls.push({
+    id: 'radar',
+    group: 'weather',
+    label: 'Rain radar',
+    description: 'Latest RainViewer precipitation radar frame.',
+    icon: 'i-lucide-cloud-rain',
+    enabled: showRainRadar.value,
+    loading: rainRadarLoading.value,
+    error: rainRadarError.value,
+    count: null,
+    detail: rainRadarTime.value ? `Frame ${formatMapTime(rainRadarTime.value)}` : '',
+    refreshable: true
+  })
+
+  return controls
+})
+
+const layerAttribution = computed(() => {
+  const sources: string[] = []
+  if (activeOsmCount.value > 0) sources.push('OpenStreetMap contributors')
+  if (adsbEnabled.value) sources.push('AvioADSB (CC BY-NC 4.0)')
+  if (showRainRadar.value) sources.push('RainViewer')
+  return sources
+})
+
+const toggleMapLayer = (id: string) => {
+  if (id.startsWith('osm:')) {
+    toggleOsmLayer(id.slice(4) as OsmLayerId)
+    return
+  }
+  if (id === 'adsb') toggleAdsb()
+  else if (id === 'radar') toggleRainRadar()
+}
+
+const refreshMapLayer = (id: string) => {
+  if (id.startsWith('osm:')) void refreshOsmLayers(true)
+  else if (id === 'adsb') void refreshAdsb(true)
+  else if (id === 'radar') void loadRainRadar()
+}
+
+const openWeatherPanel = () => {
+  showLayersPanel.value = false
+  showAirspacePanel.value = false
+  showMissionPanel.value = false
+  showWeatherPanel.value = true
+}
+
+const escapeZoneHtml = (value: string) => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
+
+const buildZonePopup = (zone: UasZoneFeature): string => {
+  const color = zoneColor(zone)
+  return [
+    '<div style="font-family:ui-monospace,monospace;font-size:11px;line-height:1.45;max-width:240px">',
+    `<div style="display:flex;gap:6px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block"></span><b>${escapeZoneHtml(zoneTitle(zone))}</b></div>`,
+    `<div style="margin-top:4px;color:${color}">${escapeZoneHtml(zoneSeverityLabel(zone))}</div>`,
+    `<div style="margin-top:2px">Altitude: ${escapeZoneHtml(formatZoneLimits(zone))}</div>`,
+    zone.properties.type ? `<div style="margin-top:2px;opacity:.7">${escapeZoneHtml(String(zone.properties.type))}</div>` : '',
+    '</div>'
+  ].join('')
+}
+
+interface GeoJsonFeatureLayer extends LeafletLayer {
+  bindPopup?(html: string): unknown
+}
+
+const renderUasZones = () => {
+  if (!map || !link) return
+  if (uasZoneLayer) {
+    map.removeLayer(uasZoneLayer)
+    uasZoneLayer = null
+  }
+  if (!showUasZones.value) return
+  const features = visibleUasZones.value
+  if (!features.length || !link.geoJSON) return
+  const layer = link.geoJSON({ type: 'FeatureCollection', features }, {
+    style: (feature: unknown) => {
+      const zone = feature as UasZoneFeature
+      const color = zoneColor(zone)
+      const prohibited = zoneSeverity(zone) === 'prohibited'
+      return {
+        color,
+        weight: prohibited ? 2.5 : 1.5,
+        fillColor: color,
+        fillOpacity: prohibited ? 0.18 : 0.1
+      }
+    },
+    onEachFeature: (feature: unknown, featureLayer: GeoJsonFeatureLayer) => {
+      const zone = feature as UasZoneFeature
+      featureLayer.bindPopup?.(buildZonePopup(zone))
+      featureLayer.on?.('click', () => {
+        selectedZone.value = zone
+      })
+    }
+  })
+  layer.addTo(map)
+  uasZoneLayer = layer
+}
+
+const loadUasZones = async (force = false) => {
+  if (!map || !showUasZones.value) return
+  if (map.getZoom() < MIN_UAS_ZONE_ZOOM) {
+    uasZoneZoomHint.value = `Zoom in to level ${MIN_UAS_ZONE_ZOOM} or closer to load UAS zones.`
+    clearUasZones()
+    renderUasZones()
+    return
+  }
+  uasZoneZoomHint.value = ''
+  const bounds = map.getBounds()
+  const sw = bounds.getSouthWest()
+  const ne = bounds.getNorthEast()
+  await fetchUasZones({ minLat: sw.lat, minLon: sw.lng, maxLat: ne.lat, maxLon: ne.lng }, force)
+  renderUasZones()
+}
+
+const scheduleUasZoneFetch = () => {
+  if (uasZoneFetchTimeout.value) clearTimeout(uasZoneFetchTimeout.value)
+  uasZoneFetchTimeout.value = setTimeout(() => {
+    void loadUasZones()
+  }, 700)
+}
+
+const toggleUasZones = () => {
+  showUasZones.value = !showUasZones.value
+  persistUasZonePrefs()
+  if (!showUasZones.value) {
+    if (uasZoneFetchTimeout.value) clearTimeout(uasZoneFetchTimeout.value)
+    uasZoneFetchTimeout.value = null
+    uasZoneZoomHint.value = ''
+    selectedZone.value = null
+    clearUasZones()
+    renderUasZones()
+    return
+  }
+  if (!map) return
+  void loadUasZones()
+}
+
+const updateMapCenter = () => {
+  if (!map) return
+  const center = map.getCenter()
+  mapCenter.value = { lat: center.lat, lng: center.lng }
+}
+
+const handleMapMoveEnd = () => {
+  updateMapCenter()
+  if (activeOsmCount.value > 0) scheduleOsmLoad()
+  if (adsbEnabled.value) scheduleAdsbRefresh()
+  if (showUasZones.value) scheduleUasZoneFetch()
+}
+
+const linkPosition = computed<LeafletLatLng>(() => currentPosition() ?? mapCenter.value)
+const hasLinkPosition = computed(() => linkPosition.value.lat !== 0 || linkPosition.value.lng !== 0)
+const droneSkyLink = computed(() => droneSkyCheckLink(linkPosition.value.lat, linkPosition.value.lng))
+
+const weatherPosition = computed<LeafletLatLng | null>(() => weatherPoint.value ?? currentPosition())
+const weatherSource = computed<'drone' | 'map' | 'picked'>(() => {
+  if (weatherPoint.value) return 'picked'
+  return currentPosition() ? 'drone' : 'map'
+})
+const weatherAltitudeMsl = computed<number | null>(() => {
+  const altitude = Number(props.status?.alt_msl ?? props.status?.altitude_msl)
+  return Number.isFinite(altitude) ? altitude : null
+})
+const weatherAltitudeAgl = computed<number | null>(() => {
+  const altitude = Number(props.status?.alt)
+  return props.status?.gps_valid && Number.isFinite(altitude) ? altitude : null
+})
+
+const effectiveZoneAltitude = computed(() => {
+  const alt = Number(props.status?.alt)
+  return props.status?.gps_valid && Number.isFinite(alt) ? alt : zoneAltitude.value
+})
+
+const ownZoneMatches = computed(() => {
+  const position = currentPosition()
+  if (!position) return []
+  return zonesAtPoint(uasZones.value, position.lat, position.lng, effectiveZoneAltitude.value)
+})
+
+const topZone = computed(() => ownZoneMatches.value[0] ?? null)
+
+const uasZoneUpdatedLabel = computed(() => {
+  if (!uasZonesUpdatedAt.value) return ''
+  return new Date(uasZonesUpdatedAt.value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+})
 
 onMounted(async () => {
   loadSavedTrails()
@@ -1121,11 +1914,6 @@ onMounted(async () => {
     attributionControl: true
   })
   try {
-    link.control?.zoom({ position: 'topleft' }).addTo(map)
-  } catch {
-    /* zoom control is optional */
-  }
-  try {
     link.control?.scale({ imperial: false, metric: true, position: 'bottomleft' }).addTo(map)
   } catch {
     /* scale control is optional */
@@ -1138,32 +1926,26 @@ onMounted(async () => {
   } catch {
     /* scale control not rendered */
   }
-  try {
-    if (!link.MeasureControl) {
-      appendStylesheet('/vendor/leaflet/measure/leaflet-measure.css')
-      await injectScript('/vendor/leaflet/measure/leaflet-measure.js')
-    }
-    if (link.control?.polylineMeasure) {
-      link.control.polylineMeasure({ position: 'topleft' }).addTo(map)
-    } else if (link.MeasureControl) {
-      const measureControl = new link.MeasureControl({
-        position: 'topleft',
-        primaryLengthUnit: 'meters',
-        secondaryLengthUnit: 'kilometers',
-        primaryAreaUnit: 'sqmeters',
-        activeColor: '#FF0000',
-        completedColor: '#CC0000'
-      })
-      map.addControl(measureControl)
-    }
-  } catch {
-    /* measuring plugin unavailable */
-  }
   mapReady.value = true
   addTileLayer()
-  if (props.initialCenter) map.setView(props.initialCenter, 13)
+  map.on('moveend', handleMapMoveEnd)
+  map.on('click', handleMapClick as unknown as (...args: unknown[]) => void)
+  restoreUasZonePrefs()
+  restoreOsmPrefs()
+  restoreAdsbPrefs()
+  loadRoutePrefs()
+  if (props.initialCenter) map.setView(props.initialCenter, props.initialZoom)
+  updateMapCenter()
+  renderPlanningRoute()
+  renderWeatherPoint()
   applyStatus()
   requestAnimationFrame(() => map?.invalidateSize())
+  if (showUasZones.value) void loadUasZones()
+  if (activeOsmCount.value > 0) void refreshOsmLayers(true)
+  if (adsbEnabled.value) void refreshAdsb(true)
+  adsbTimer = setInterval(() => {
+    if (adsbEnabled.value) void refreshAdsb()
+  }, 15 * 60_000)
 })
 
 onBeforeUnmount(() => {
@@ -1171,10 +1953,21 @@ onBeforeUnmount(() => {
     window.removeEventListener('hashchange', hashChangeHandler)
     hashChangeHandler = null
   }
-  airspaceController?.abort()
-  airspaceController = null
-  if (airspaceFetchTimeout.value) clearTimeout(airspaceFetchTimeout.value)
-  airspaceFetchTimeout.value = null
+  if (osmFetchTimeout.value) clearTimeout(osmFetchTimeout.value)
+  osmFetchTimeout.value = null
+  if (adsbFetchTimeout.value) clearTimeout(adsbFetchTimeout.value)
+  adsbFetchTimeout.value = null
+  if (uasZoneFetchTimeout.value) clearTimeout(uasZoneFetchTimeout.value)
+  uasZoneFetchTimeout.value = null
+  if (adsbTimer) {
+    clearInterval(adsbTimer)
+    adsbTimer = null
+  }
+  rainController?.abort()
+  rainController = null
+  clearUasZones()
+  clearOsmOverlays()
+  clearAdsbTraffic()
   const theMap = map
   if (theMap) {
     if (ownDroneMarker) theMap.removeLayer(ownDroneMarker)
@@ -1187,21 +1980,44 @@ onBeforeUnmount(() => {
     }
     nearbyMarkers.clear()
     for (const path of nearbyPaths.values()) theMap.removeLayer(path)
+    for (const layer of osmLayers.values()) theMap.removeLayer(layer)
+    for (const marker of adsbMarkers.values()) theMap.removeLayer(marker)
     if (tileLayer) theMap.removeLayer(tileLayer)
-    if (airspaceLayer) theMap.removeLayer(airspaceLayer)
+    if (rainRadarLayer) theMap.removeLayer(rainRadarLayer)
+    if (uasZoneLayer) theMap.removeLayer(uasZoneLayer)
+    routeMarkers.forEach(marker => theMap.removeLayer(marker))
+    if (routeLine) theMap.removeLayer(routeLine)
+    measureMarkers.forEach(marker => theMap.removeLayer(marker))
+    if (measureLine) theMap.removeLayer(measureLine)
+    if (weatherMarker) theMap.removeLayer(weatherMarker)
     theMap.remove()
   }
   map = null
   tileLayer = null
   nearbyMarkers.clear()
   nearbyCluster = null
-  airspaceLayer = null
+  osmLayers.clear()
+  adsbMarkers.clear()
+  rainRadarLayer = null
+  uasZoneLayer = null
+  routeMarkers.length = 0
+  routeLine = null
+  measureMarkers.length = 0
+  measureLine = null
+  weatherMarker = null
 })
 
+watch([routePoints, routeAltitudeAgl], persistRoutePrefs, { deep: true })
+watch(routePoints, renderPlanningRoute, { deep: true })
+watch(show3DView, async (is3D) => {
+  if (is3D) return
+  await nextTick()
+  map?.invalidateSize({ pan: false })
+})
 watch(() => props.status, applyStatus, { deep: true })
 watch(() => props.ownDroneEnabled, applyStatus)
 watch(() => props.initialCenter, (center) => {
-  if (map && center) map.setView(center, 13)
+  if (map && center) map.setView(center, props.initialZoom)
 }, { deep: true })
 watch(() => props.nearbyDrones, () => {
   applyStatus()
@@ -1222,6 +2038,10 @@ watch(() => props.nearbyDrones, () => {
 }, { deep: true })
 watch(isDark, () => {
   if (mapReady.value) addTileLayer()
+})
+watch(zoneAltitude, () => {
+  persistUasZonePrefs()
+  renderUasZones()
 })
 
 const ownSources = computed<Array<string | Record<string, unknown>>>(() => {
@@ -1300,10 +2120,84 @@ const toggleSeen = (d: NearbyDrone | null) => {
 </script>
 
 <template>
-  <div class="relative w-full overflow-hidden bg-elevated" :class="[heightClass, $attrs.class]" data-drone-map>
-    <div ref="mapEl" class="h-full w-full" />
+  <div
+    class="relative w-full overflow-hidden bg-elevated"
+    :class="[heightClass, $attrs.class, planningMode || weatherPickMode || measureMode ? 'cursor-crosshair' : '']"
+    :data-mode="show3DView ? '3d' : '2d'"
+    data-drone-map
+  >
+    <div v-show="!show3DView" ref="mapEl" class="h-full w-full" />
+    <div v-if="mapReady" class="pointer-events-none absolute left-2.5 top-2.5 z-[1001] flex flex-col items-center gap-1.5">
+      <div class="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-white/20 bg-[#080a0e]/95 shadow-lg backdrop-blur">
+        <button
+          type="button"
+          class="flex size-[38px] items-center justify-center text-white transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+          aria-label="Zoom in"
+          title="Zoom in"
+          @click="zoomMap(1)"
+        >
+          <UIcon name="i-lucide-plus" class="size-5" />
+        </button>
+        <button
+          type="button"
+          class="flex size-[38px] items-center justify-center border-t border-white/15 text-white transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+          aria-label="Zoom out"
+          title="Zoom out"
+          @click="zoomMap(-1)"
+        >
+          <UIcon name="i-lucide-minus" class="size-5" />
+        </button>
+      </div>
+      <div class="pointer-events-auto flex overflow-hidden rounded-xl border border-white/20 bg-[#080a0e]/95 text-[11px] font-semibold shadow-lg backdrop-blur">
+        <button
+          type="button"
+          class="h-[38px] px-3 transition-colors focus-visible:bg-white/10 focus-visible:outline-none"
+          :class="!show3DView ? 'bg-white/15 text-white' : 'text-white/60 hover:text-white'"
+          aria-label="Flat 2D map"
+          :aria-pressed="!show3DView"
+          @click="set3DView(false)"
+        >
+          2D
+        </button>
+        <button
+          type="button"
+          class="h-[38px] px-3 transition-colors focus-visible:bg-white/10 focus-visible:outline-none"
+          :class="show3DView ? 'bg-white/15 text-white' : 'text-white/60 hover:text-white'"
+          aria-label="3D map view"
+          :aria-pressed="show3DView"
+          @click="set3DView(true)"
+        >
+          3D
+        </button>
+      </div>
+    </div>
+    <Map3DView
+      v-if="show3DView"
+      ref="map3dRef"
+      :key="`${map3dCenter.lat.toFixed(5)},${map3dCenter.lng.toFixed(5)}`"
+      class="absolute inset-0 z-[800]"
+      :center="map3dCenter"
+      :dark="isDark"
+      :basemap="basemap"
+      :zones="uasZones"
+      :show-zones="showUasZones"
+      :route="routePoints"
+      :route-altitude-agl="routeAltitudeAgl"
+      :drone="map3dDrone"
+      :takeoff="map3dTakeoff"
+      :aircraft="adsbAircraft"
+      :show-traffic="adsbEnabled"
+      :nearby="map3dNearby"
+      :measure-points="measurePoints"
+      :weather-point="weatherPoint"
+      :osm-features="osmFeatures"
+      :osm-enabled="osmEnabled"
+      :rain-radar-url="rainRadarUrl"
+      @map-click="handleMap3DClick"
+      @close="show3DView = false"
+    />
     <div
-      v-if="loading && !loadFailed"
+      v-if="!show3DView && loading && !loadFailed"
       class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
     >
       <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
@@ -1312,7 +2206,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
       </p>
     </div>
     <div
-      v-if="!loading && !loadFailed && mapReady && sortedFilteredNearby.length === 0 && !props.ownDroneEnabled"
+      v-if="!show3DView && !loading && !loadFailed && mapReady && sortedFilteredNearby.length === 0 && !props.ownDroneEnabled"
       class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center"
     >
       <UIcon name="i-lucide-radar" class="size-6 text-muted" />
@@ -1324,7 +2218,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
       </p>
     </div>
     <div
-      v-if="loadFailed"
+      v-if="!show3DView && loadFailed"
       class="absolute inset-0 z-[1002] flex flex-col items-center justify-center gap-3 bg-elevated p-6 text-center"
     >
       <UIcon name="i-lucide-triangle-alert" class="size-6 text-warning" />
@@ -1333,19 +2227,19 @@ const toggleSeen = (d: NearbyDrone | null) => {
       </p>
     </div>
     <div
-      v-if="tileLoadFailed"
+      v-if="!show3DView && tileLoadFailed"
       class="pointer-events-none absolute bottom-8 left-1/2 z-[1001] -translate-x-1/2 rounded-lg border border-warning/40 bg-default/95 px-3 py-2 text-center text-xs text-warning shadow-lg"
       role="status"
     >
       Map tiles are unavailable. Check your internet connection.
     </div>
     <div class="pointer-events-none absolute right-3 top-3 z-[1001] flex flex-col items-end gap-2">
-      <div class="pointer-events-auto flex flex-col gap-1 rounded-lg border border-default bg-default/95 p-1 shadow-lg">
+      <div class="pointer-events-auto flex flex-col gap-1.5 rounded-lg border border-default bg-default/95 p-1.5 shadow-lg">
         <UButton
           v-if="props.ownDroneEnabled && hasOwnPos"
           color="primary"
           variant="soft"
-          size="sm"
+          size="lg"
           square
           icon="i-lucide-plane"
           aria-label="Show my drone"
@@ -1356,7 +2250,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="props.ownDroneEnabled"
           color="neutral"
           :variant="isRecordingTrails ? 'soft' : 'ghost'"
-          size="sm"
+          size="lg"
           square
           :icon="isRecordingTrails ? 'i-lucide-square' : 'i-lucide-circle-dot'"
           :aria-label="isRecordingTrails ? 'Stop route recording' : 'Start route recording'"
@@ -1368,7 +2262,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="props.ownDroneEnabled && isRecordingTrails"
           color="primary"
           variant="soft"
-          size="sm"
+          size="lg"
           square
           icon="i-lucide-save"
           aria-label="Save recorded route"
@@ -1379,7 +2273,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="props.ownDroneEnabled && savedTrails.length"
           color="neutral"
           :variant="showSavedTrails ? 'soft' : 'ghost'"
-          size="sm"
+          size="lg"
           square
           icon="i-lucide-folder-clock"
           :aria-label="showSavedTrails ? 'Hide saved routes' : 'Show saved routes'"
@@ -1391,7 +2285,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="!loadFailed"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="lg"
           square
           :icon="locating ? 'i-lucide-loader-circle' : 'i-lucide-locate-fixed'"
           :loading="locating"
@@ -1403,7 +2297,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="sortedFilteredNearby.length > 0"
           color="neutral"
           variant="ghost"
-          size="sm"
+          size="lg"
           square
           icon="i-lucide-scan"
           aria-label="Fit all detections"
@@ -1414,7 +2308,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           v-if="(props.nearbyDrones?.length || 0) > 0"
           color="neutral"
           :variant="showNearbyLayer ? 'soft' : 'ghost'"
-          size="sm"
+          size="lg"
           square
           :icon="showNearbyLayer ? 'i-lucide-radar' : 'i-lucide-eye-off'"
           :aria-label="showNearbyLayer ? 'Hide Remote ID detections' : 'Show Remote ID detections'"
@@ -1424,17 +2318,230 @@ const toggleSeen = (d: NearbyDrone | null) => {
         />
         <UButton
           color="neutral"
-          :variant="showAirspace ? 'soft' : 'ghost'"
-          size="sm"
+          :variant="showWeatherPanel ? 'soft' : 'ghost'"
+          size="lg"
           square
-          :icon="airspaceLoading ? 'i-lucide-loader-circle' : 'i-lucide-shield-alert'"
-          :class="airspaceLoading && 'animate-spin'"
-          :aria-label="showAirspace ? 'Hide airspace zones' : 'Show airspace zones'"
-          :title="showAirspace ? 'Hide airspace zones' : 'Show airspace zones'"
-          :aria-pressed="showAirspace"
-          @click="toggleAirspace"
+          icon="i-lucide-cloud-sun"
+          aria-label="Weather and advisories"
+          title="Weather and advisories"
+          :aria-pressed="showWeatherPanel"
+          @click="toggleWeatherPanel"
+        />
+        <UButton
+          color="neutral"
+          :variant="measureMode ? 'soft' : 'ghost'"
+          size="lg"
+          square
+          icon="i-lucide-ruler"
+          aria-label="Measure distance"
+          title="Measure distance from zones, obstacles or the take-off point"
+          :aria-pressed="measureMode"
+          @click="toggleMeasureMode"
+        />
+        <UButton
+          color="neutral"
+          :variant="showMissionPanel ? 'soft' : 'ghost'"
+          size="lg"
+          square
+          icon="i-lucide-route"
+          aria-label="Mission profile and elevation"
+          title="Plan a route and inspect the terrain profile"
+          :aria-pressed="showMissionPanel"
+          @click="toggleMissionPanel"
+        />
+        <UButton
+          color="neutral"
+          :variant="showAirspacePanel ? 'soft' : 'ghost'"
+          size="lg"
+          square
+          icon="i-lucide-box"
+          aria-label="3D airspace and authorisations"
+          title="3D airspace, overlapping zones and authorisations"
+          :aria-pressed="showAirspacePanel"
+          @click="toggleAirspacePanel"
+        />
+        <UButton
+          color="neutral"
+          :variant="showUasZones ? 'soft' : 'ghost'"
+          size="lg"
+          square
+          :icon="uasZonesLoading ? 'i-lucide-loader-circle' : 'i-lucide-map-pinned'"
+          :class="uasZonesLoading && 'animate-spin'"
+          :aria-label="showUasZones ? 'Hide UAS geographical zones' : 'Show UAS geographical zones'"
+          :title="showUasZones ? 'Hide UAS geographical zones' : 'Show UAS geographical zones (D-Flight/ENAC/NOTAM)'"
+          :aria-pressed="showUasZones"
+          @click="toggleUasZones"
+        />
+        <UButton
+          color="neutral"
+          :variant="showLayersPanel ? 'soft' : 'ghost'"
+          size="lg"
+          square
+          icon="i-lucide-layers"
+          aria-label="Open map layers"
+          :title="`Map layers${activeOsmCount ? ` (${activeOsmCount} active)` : ''}`"
+          :aria-pressed="showLayersPanel"
+          @click="toggleLayersPanel"
         />
       </div>
+      <DashboardLayersPanel
+        v-if="showLayersPanel"
+        class="absolute right-0 top-0 z-[1002] sm:right-full sm:mr-2"
+        :basemap="basemap"
+        :layers="layerControls"
+        :attribution="layerAttribution"
+        @close="showLayersPanel = false"
+        @toggle="toggleMapLayer"
+        @refresh="refreshMapLayer"
+        @select-basemap="setBasemap"
+        @open-weather="openWeatherPanel"
+      />
+      <DashboardWeatherPanel
+        v-if="showWeatherPanel"
+        class="absolute right-0 top-0 z-[1002] sm:right-full sm:mr-2"
+        :position="weatherPosition"
+        :center="mapCenter"
+        :altitude-msl="weatherAltitudeMsl"
+        :altitude-agl="weatherAltitudeAgl"
+        :source="weatherSource"
+        @close="showWeatherPanel = false; weatherPickMode = false"
+        @pick-point="startWeatherPick"
+        @clear-point="clearWeatherPoint"
+      />
+      <Airspace3DPanel
+        v-if="showAirspacePanel"
+        class="absolute right-0 top-0 z-[1002] sm:right-full sm:mr-2"
+        :position="airspacePosition"
+        :center="mapCenter"
+        :zones="uasZones"
+        :altitude-agl="effectiveZoneAltitude"
+        :loading="uasZonesLoading"
+        :error="uasZonesError"
+        :updated-label="uasZoneUpdatedLabel"
+        :zoom-hint="uasZoneZoomHint"
+        @close="showAirspacePanel = false"
+        @refresh="loadUasZones(true)"
+      />
+      <MissionPlannerPanel
+        v-if="showMissionPanel"
+        class="absolute right-0 top-0 z-[1002] sm:right-full sm:mr-2"
+        :points="routePoints"
+        :altitude-agl="routeAltitudeAgl"
+        :planning="planningMode"
+        :has-drone-position="hasOwnPos"
+        @close="showMissionPanel = false; planningMode = false"
+        @update:altitude-agl="setRouteAltitude"
+        @undo="routePoints = routePoints.slice(0, -1); renderPlanningRoute()"
+        @clear="clearRoute"
+        @fit="fitRoute"
+        @use-position="addOwnPositionToRoute"
+        @remove-point="removeRoutePoint"
+        @export-gpx="exportRouteGpx"
+      />
+      <section
+        v-if="measureMode || measurePoints.length"
+        class="pointer-events-auto w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-default bg-default/95 shadow-xl"
+        aria-label="Distance measurement"
+      >
+        <header class="flex items-center justify-between gap-2 border-b border-default px-3 py-2">
+          <div class="flex items-center gap-2">
+            <UIcon name="i-lucide-ruler" class="size-4 text-rose-400" aria-hidden="true" />
+            <h2 class="text-sm font-semibold text-highlighted">
+              Measure distance
+            </h2>
+          </div>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            icon="i-lucide-x"
+            aria-label="Close distance measurement"
+            @click="clearMeasure"
+          />
+        </header>
+        <div class="space-y-2 p-3 text-xs">
+          <p class="text-[10px] leading-4 text-muted">
+            {{ measureMode ? 'Click the map to add measurement points. Use the total to check VLOS or the distance from a zone boundary.' : 'Measurement finished. Reopen the ruler to start a new one.' }}
+          </p>
+          <div class="grid grid-cols-2 gap-2 rounded-lg border border-default bg-elevated/20 p-2 text-center">
+            <div>
+              <p class="text-[9px] uppercase text-muted">
+                Total
+              </p>
+              <p class="font-mono text-sm text-highlighted">
+                {{ formatDistance(measureTotalM) }}
+              </p>
+            </div>
+            <div>
+              <p class="text-[9px] uppercase text-muted">
+                Bearing
+              </p>
+              <p class="font-mono text-sm text-highlighted">
+                {{ measureBearing === null ? '—' : `${Math.round(measureBearing)}°` }}
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="soft"
+              icon="i-lucide-undo-2"
+              :disabled="!measurePoints.length"
+              @click="measurePoints = measurePoints.slice(0, -1); renderMeasure()"
+            >
+              Undo
+            </UButton>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-trash-2"
+              :disabled="!measurePoints.length"
+              @click="measurePoints = []; renderMeasure()"
+            >
+              Clear
+            </UButton>
+            <UButton
+              v-if="measureMode"
+              size="xs"
+              color="primary"
+              variant="soft"
+              icon="i-lucide-check"
+              @click="measureMode = false"
+            >
+              Done
+            </UButton>
+          </div>
+        </div>
+      </section>
+
+      <section
+        v-if="weatherPickMode"
+        class="pointer-events-auto w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-primary/40 bg-default/95 p-3 shadow-xl"
+        aria-live="polite"
+      >
+        <div class="flex items-start gap-2">
+          <UIcon name="i-lucide-crosshair" class="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-semibold text-highlighted">
+              Pick a weather point
+            </p>
+            <p class="mt-0.5 text-[10px] leading-4 text-muted">
+              Click the map where you intend to fly. Weather, wind aloft, terrain and Sun data will move to that point.
+            </p>
+            <UButton
+              class="mt-2"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              label="Cancel"
+              @click="weatherPickMode = false"
+            />
+          </div>
+        </div>
+      </section>
+
       <section
         v-if="props.ownDroneEnabled && isRecordingTrails"
         class="pointer-events-auto w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-default bg-default/95 p-3 shadow-xl"
@@ -1474,7 +2581,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
           <li v-for="trail in savedTrails" :key="trail.id" class="flex items-center justify-between gap-2 px-3 py-2">
             <span class="min-w-0">
               <span class="block truncate text-xs font-medium text-highlighted">{{ trail.name }}</span>
-              <span class="block text-[10px] text-muted">{{ new Date(trail.savedAt).toLocaleString() }} · {{ trail.tracks.length }} tracks</span>
+              <span class="block text-[10px] text-muted">{{ new Date(trail.savedAt).toLocaleString('en-GB') }} · {{ trail.tracks.length }} tracks</span>
             </span>
             <div class="flex shrink-0">
               <UButton
@@ -1595,43 +2702,120 @@ const toggleSeen = (d: NearbyDrone | null) => {
         </ul>
       </section>
 
-      <div
-        v-if="showAirspace"
+      <section
+        v-if="showUasZones && !showAirspacePanel && !showLayersPanel && !showWeatherPanel && !showMissionPanel"
         class="pointer-events-auto max-w-[min(22rem,calc(100vw-1.5rem))] rounded-lg border border-default bg-default/95 p-3 shadow-xl"
-        role="status"
-        aria-live="polite"
+        aria-label="UAS geographical zones"
       >
         <div class="flex items-start gap-2">
           <UIcon
-            :name="airspaceLoading ? 'i-lucide-loader-circle' : airspaceError ? 'i-lucide-triangle-alert' : 'i-lucide-shield-alert'"
+            :name="uasZonesLoading ? 'i-lucide-loader-circle' : uasZonesError ? 'i-lucide-triangle-alert' : 'i-lucide-map-pinned'"
             class="mt-0.5 size-4 shrink-0"
-            :class="airspaceLoading ? 'animate-spin text-primary' : airspaceError ? 'text-warning' : 'text-error'"
+            :class="uasZonesLoading ? 'animate-spin text-primary' : uasZonesError ? 'text-warning' : 'text-primary'"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-semibold text-highlighted">
-              {{ airspaceLoading ? 'Loading airspace data…' : airspaceError ? 'Airspace data unavailable' : `${airspaceFeatureCount} mapped airspace zones` }}
+            <p class="text-xs font-semibold text-highlighted" aria-live="polite">
+              {{ uasZonesLoading ? 'Loading UAS zones…' : 'UAS geographical zones' }}
             </p>
-            <p v-if="airspaceError" class="mt-1 break-words text-xs text-muted">
-              {{ airspaceError }}
+            <div class="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+              <span class="rounded bg-error/10 px-1.5 py-0.5 font-semibold text-error">{{ uasZoneCounts.prohibited }} prohibited</span>
+              <span class="rounded bg-warning/10 px-1.5 py-0.5 font-semibold text-warning">{{ uasZoneCounts.restricted }} authorisation</span>
+              <span class="rounded bg-primary/10 px-1.5 py-0.5 font-semibold text-primary">{{ uasZoneCounts.info }} advisory</span>
+            </div>
+            <p v-if="uasZonesError" class="mt-1 break-words text-xs text-warning">
+              {{ uasZonesError }}
             </p>
-            <p v-else-if="!airspaceLoading && airspaceFeatureCount === 0" class="mt-1 text-xs text-muted">
-              No mapped zones found in this area.
+            <p v-else-if="uasZoneZoomHint" class="mt-1 text-xs text-muted">
+              {{ uasZoneZoomHint }}
             </p>
-            <p class="mt-1 text-[10px] leading-4 text-muted">
-              Community OpenStreetMap data; coverage is incomplete and is not an authoritative flight-safety source.
+            <p v-else-if="!uasZonesLoading && visibleUasZones.length === 0" class="mt-1 text-xs text-muted">
+              No UAS zones found in this area at the selected altitude.
             </p>
+            <p v-if="uasZonesTruncated" class="mt-1 text-[10px] text-warning">
+              Too many zones in this area: zoom in to see the full detail.
+            </p>
+
+            <div class="mt-2">
+              <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Altitude filter (AGL)
+              </p>
+              <div class="mt-1 flex flex-wrap gap-1">
+                <UButton
+                  v-for="band in UAS_ALTITUDE_BANDS"
+                  :key="band"
+                  :color="zoneAltitude === band ? 'primary' : 'neutral'"
+                  :variant="zoneAltitude === band ? 'soft' : 'ghost'"
+                  size="xs"
+                  :aria-pressed="zoneAltitude === band"
+                  @click="zoneAltitude = band"
+                >
+                  {{ band }} m
+                </UButton>
+              </div>
+            </div>
+
+            <div
+              v-if="topZone"
+              class="mt-2 rounded-md border px-2 py-1.5"
+              :style="{ borderColor: zoneColor(topZone) }"
+            >
+              <p class="text-[11px] font-semibold" :style="{ color: zoneColor(topZone) }">
+                At the current altitude you are in: {{ zoneTitle(topZone) }}
+              </p>
+              <p class="text-[10px] text-muted">
+                {{ zoneSeverityLabel(topZone) }} · {{ formatZoneLimits(topZone) }}
+              </p>
+              <p v-if="ownZoneMatches.length > 1" class="mt-0.5 text-[10px] text-muted">
+                +{{ ownZoneMatches.length - 1 }} more overlapping zones
+              </p>
+            </div>
+            <p v-else-if="hasOwnPos && !uasZonesLoading && !uasZonesError" class="mt-2 text-[10px] text-success">
+              No known UAS zone at the current altitude.
+            </p>
+
+            <p v-if="uasZoneUpdatedLabel" class="mt-1 text-[10px] text-muted">
+              Updated at {{ uasZoneUpdatedLabel }}
+            </p>
+
+            <p class="mt-2 text-[10px] leading-4 text-muted">
+              Indicative data from D-Flight/ENAC, AIP and NOTAM. It does not replace the official pre-flight check.
+            </p>
+            <div class="mt-2 flex flex-wrap gap-1">
+              <UButton
+                :to="DFLIGHT_URL"
+                target="_blank"
+                rel="noopener noreferrer"
+                size="xs"
+                color="primary"
+                variant="soft"
+                icon="i-lucide-external-link"
+              >
+                Check on D-Flight
+              </UButton>
+              <UButton
+                v-if="hasLinkPosition"
+                :to="droneSkyLink"
+                target="_blank"
+                rel="noopener noreferrer"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-map"
+              >
+                Open in DroneSkyCheck
+              </UButton>
+            </div>
           </div>
           <UButton
-            v-if="airspaceError"
             color="neutral"
             variant="ghost"
             size="xs"
-            icon="i-lucide-refresh-cw"
-            aria-label="Retry airspace data"
-            @click="fetchAirspace"
+            icon="i-lucide-x"
+            aria-label="Hide UAS geographical zones"
+            @click="toggleUasZones"
           />
         </div>
-      </div>
+      </section>
 
       <p
         v-if="locateError"
@@ -1670,7 +2854,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
       <div class="space-y-3 px-3 py-2 text-xs">
         <div>
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Testazione e Dati Principali
+            Transmitter and main data
           </p>
           <div class="grid grid-cols-2 gap-2">
             <div class="col-span-2">
@@ -1734,7 +2918,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Statistiche di Volo
+            Flight statistics
           </p>
           <div class="grid grid-cols-2 gap-2">
             <div>
@@ -1790,7 +2974,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Azioni Rapide
+            Quick actions
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
@@ -1807,7 +2991,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Informazioni di Dettaglio
+            Detailed information
           </p>
           <div class="space-y-2">
             <div>
@@ -1998,7 +3182,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
       <div class="space-y-3 px-3 py-2 text-xs">
         <div>
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Dati Principali
+            Main data
           </p>
           <div class="grid grid-cols-2 gap-2">
             <div class="col-span-2">
@@ -2038,7 +3222,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Statistiche di Volo
+            Flight statistics
           </p>
           <div class="grid grid-cols-2 gap-2">
             <div>
@@ -2094,7 +3278,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Azioni Rapide
+            Quick actions
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
@@ -2111,7 +3295,7 @@ const toggleSeen = (d: NearbyDrone | null) => {
 
         <div class="border-t border-default pt-2">
           <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Informazioni di Dettaglio
+            Detailed information
           </p>
           <div class="space-y-2">
             <div>
@@ -2292,6 +3476,55 @@ const toggleSeen = (d: NearbyDrone | null) => {
   background: #06090d;
 }
 
+[data-drone-map].cursor-crosshair .leaflet-container {
+  cursor: crosshair;
+}
+
+/* While a click-to-place mode is active, let clicks fall through vector and
+   marker layers so the map handler always receives them. Leaflet re-enables
+   pointer-events on interactive paths, so the descendants need !important. */
+[data-drone-map].cursor-crosshair .leaflet-overlay-pane,
+[data-drone-map].cursor-crosshair .leaflet-overlay-pane svg,
+[data-drone-map].cursor-crosshair .leaflet-overlay-pane svg path,
+[data-drone-map].cursor-crosshair .leaflet-marker-pane,
+[data-drone-map].cursor-crosshair .leaflet-marker-pane > *,
+[data-drone-map].cursor-crosshair .leaflet-popup-pane,
+[data-drone-map].cursor-crosshair .leaflet-tooltip-pane {
+  pointer-events: none !important;
+}
+
+.cd-waypoint-icon,
+.cd-weather-point-icon {
+  border: none;
+  background: transparent;
+}
+
+.cd-waypoint-icon span {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgb(255 255 255 / 80%);
+  border-radius: 9999px;
+  color: #0b1220;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 60%);
+}
+
+.cd-map-weather-pin {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: #0ea5e9;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 65%);
+  transform: rotate(-45deg);
+}
+
 [data-drone-map] .leaflet-tile-pane {
   filter: none;
 }
@@ -2308,6 +3541,33 @@ const toggleSeen = (d: NearbyDrone | null) => {
   border: 2px solid #fcd34d;
   box-shadow: 0 0 0 3px rgb(245 158 11 / 25%), 0 1px 6px rgb(0 0 0 / 60%);
   cursor: pointer;
+}
+
+.cd-map-osm-point {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 9999px;
+}
+
+.cd-map-adsb {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: #38bdf8;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 70%));
+  cursor: pointer;
+}
+
+.cd-map-adsb span {
+  width: 0;
+  height: 0;
+  border-right: 5px solid transparent;
+  border-bottom: 13px solid currentColor;
+  border-left: 5px solid transparent;
 }
 
 .cd-map-own {
@@ -2458,6 +3718,11 @@ const toggleSeen = (d: NearbyDrone | null) => {
 [data-drone-map] .leaflet-container .leaflet-control-zoom.leaflet-bar a:focus-visible {
   background: rgb(255 255 255 / 12%);
   color: #fff;
+}
+
+[data-drone-map][data-mode='3d'] .leaflet-control-attribution,
+[data-drone-map][data-mode='3d'] .leaflet-control-scale {
+  display: none;
 }
 
 [data-drone-map] .leaflet-control-scale {

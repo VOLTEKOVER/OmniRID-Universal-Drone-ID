@@ -170,16 +170,17 @@ pub fn build_uas_data(
     d.system.operator_latitude = gps.operator_lat;
     d.system.operator_longitude = gps.operator_lon;
     d.system.operator_altitude_geo = gps.operator_alt;
-    d.system.area_count = 0;
-    d.system.area_radius = 0;
+    d.system.classification_type = identity.classification_type as c_int;
+    d.system.category_eu = identity.ua_category as c_int;
+    d.system.class_eu = identity.ua_class as c_int;
+    d.system.area_count = identity.area_count;
+    d.system.area_radius = identity.area_radius;
+    d.system.area_ceiling = identity.area_ceiling;
+    d.system.area_floor = identity.area_floor;
 
     if !identity.self_id_text.c_is_empty() {
         d.self_id_valid = 1;
-        d.self_id.desc_type = if identity.has_self_id {
-            identity.self_id_desc_type as c_int
-        } else {
-            opendroneid_sys::ODID_DESC_TYPE_TEXT
-        };
+        d.self_id.desc_type = identity.self_id_desc_type as c_int;
         copy_chars(&mut d.self_id.desc[..ODID_STR_SIZE], &identity.self_id_text);
     }
 
@@ -307,6 +308,38 @@ mod tests {
         assert_eq!(d.operator_id_valid, 1);
         assert!(eq_chars(&d.operator_id.operator_id, b"OP-123456"));
         assert!(!d.auth_valid.iter().any(|&v| v != 0), "no auth");
+    }
+
+    #[test]
+    fn system_classification_and_area_fill() {
+        let g = gps();
+        let mut id = identity();
+        id.classification_type = 1;
+        id.ua_category = 2;
+        id.ua_class = 3;
+        id.area_count = 2;
+        id.area_radius = 500;
+        id.area_ceiling = 120.5;
+        id.area_floor = 10.0;
+        let d = build_uas_data(&g, &id, None);
+        assert_eq!(d.system.classification_type, 1);
+        assert_eq!(d.system.category_eu, 2);
+        assert_eq!(d.system.class_eu, 3);
+        assert_eq!(d.system.area_count, 2);
+        assert_eq!(d.system.area_radius, 500);
+        assert_eq!(d.system.area_ceiling, 120.5);
+        assert_eq!(d.system.area_floor, 10.0);
+    }
+
+    #[test]
+    fn self_id_uses_configured_desc_type() {
+        let g = gps();
+        let mut id = identity();
+        id.self_id_text = fixed_str("EMERGENCY");
+        id.self_id_desc_type = 1;
+        let d = build_uas_data(&g, &id, None);
+        assert_eq!(d.self_id_valid, 1);
+        assert_eq!(d.self_id.desc_type, 1);
     }
 
     #[test]

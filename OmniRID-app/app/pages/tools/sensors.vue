@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ middleware: () => navigateTo('/device/sensors', { replace: true }) })
+definePageMeta({ middleware: () => navigateTo('/tx/logging', { replace: true }) })
 </script>
 
 <template>

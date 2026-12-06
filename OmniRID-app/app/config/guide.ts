@@ -429,7 +429,7 @@ esptool.py --chip esp32c6 -p /dev/ttyACM0 -b 921600 \\
       },
       {
         type: 'h',
-        text: 'Parameter Reference (43 Parameters)'
+        text: 'Parameter Reference (51 Parameters)'
       },
       {
         type: 'table',
@@ -477,7 +477,15 @@ esptool.py --chip esp32c6 -p /dev/ttyACM0 -b 921600 \\
           ['40', 'MAVLink USB', '<code>mavlink_usb_enable</code>', 'bool', '0/1', '0', 'Enable MAVLink over USB CDC serial (S3/C6 only)'],
           ['41', 'OTA Trigger GPIO', '<code>ota_trigger_gpio</code>', 'int8', '-1 / GPIO', '-1', 'Boot-time GPIO to enter OTA update mode (-1 = disabled)'],
           ['42', 'Auth Private Key', '<code>auth_private_key</code>', 'string', '0-512 chars', '""', 'Ed25519 private key in PEM format for signing auth pages'],
-          ['43', 'Startup Delay', '<code>start_delay_ms</code>', 'uint32', '0-30000 ms', '10000', 'Delay before transmission starts after boot']
+          ['43', 'Startup Delay', '<code>start_delay_ms</code>', 'uint32', '0-30000 ms', '10000', 'Delay before transmission starts after boot'],
+          ['44', 'Self-ID Description Type', '<code>self_id_desc_type</code>', 'uint8', '0-2', '0', 'Meaning of the Self-ID text: 0=Text, 1=Emergency, 2=Extended status'],
+          ['45', 'Classification Region', '<code>classification_type</code>', 'uint8', '0/1', '0', 'System message classification: 0=Undeclared, 1=European Union (EASA)'],
+          ['46', 'UA Category', '<code>ua_category</code>', 'uint8', '0-3', '0', 'EASA category: 0=Undeclared, 1=Open, 2=Specific, 3=Certified'],
+          ['47', 'UA Class', '<code>ua_class</code>', 'uint8', '0-7', '0', 'EASA class mark: 0=Undeclared, 1=C0, 2=C1, ... 7=C6'],
+          ['48', 'Area Count', '<code>area_count</code>', 'uint16', '0-65535', '0', 'Number of aircraft in the area, group or formation (ASTM default 1)'],
+          ['49', 'Area Radius', '<code>area_radius</code>', 'uint16', '0-2550 m', '0', 'Operating area radius. 0 = no area broadcast'],
+          ['50', 'Area Ceiling', '<code>area_ceiling</code>', 'float', '-1000-31767.5 m', '0', 'Upper bound of the operating volume relative to takeoff'],
+          ['51', 'Area Floor', '<code>area_floor</code>', 'float', '-1000-31767.5 m', '0', 'Lower bound of the operating volume relative to takeoff']
         ]
       },
       {

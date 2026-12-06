@@ -103,7 +103,10 @@ const _useNotifications = () => {
   // finishes, so keying off both yields exactly one notification per resolved
   // state (online / offline) and nothing during the transient "checking" phase.
   const { isEspConnected, isChecking, espIp, lastError } = useEspConnection()
-  let connectionState: 'unknown' | 'online' | 'offline' = 'unknown'
+  // Start from "offline" so the first failed probe (normal when no device is
+  // configured yet) does not raise a warning on every app start. A later
+  // online -> offline transition still produces a "connection lost" alert.
+  let connectionState: 'online' | 'offline' = 'offline'
 
   watch([isChecking, isEspConnected], ([checking, connected]) => {
     if (checking) return

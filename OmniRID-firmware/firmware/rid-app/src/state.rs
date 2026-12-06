@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::json::{num1, num6};
 
 /// Firmware version reported by the runtime API.
-pub const FW_VERSION: &str = "v0.3";
+pub const FW_VERSION: &str = "v0.4";
 
 /// Full BSP runtime snapshot.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -103,7 +103,7 @@ mod tests {
         let out = state_to_json(&State::default());
         assert!(
             out.starts_with(
-                "{\"fw_version\":\"v0.3\",\"protocol\":0,\"gps_valid\":false,\"lat\":0.000000,"
+                "{\"fw_version\":\"v0.4\",\"protocol\":0,\"gps_valid\":false,\"lat\":0.000000,"
             ),
             "{}",
             out
@@ -189,7 +189,7 @@ mod tests {
         // Always valid JSON, parseable back.
         let v: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["heading"], -45);
-        assert_eq!(v["fw_version"], "v0.3");
+        assert_eq!(v["fw_version"], "v0.4");
     }
 
     #[test]

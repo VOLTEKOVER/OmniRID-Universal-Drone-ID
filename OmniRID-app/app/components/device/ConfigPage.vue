@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { pageForRoute, pageStatusMeta } from '~/pages.config'
-import { DEFAULTS, pageStatus as schemaPageStatus } from '~/config/device'
+import { BAUD_RATES, CAN_BITRATES, DEFAULTS, LIMITS, pageStatus as schemaPageStatus } from '~/config/device'
 import type { DeviceConfig, Issue, PageId } from '~/config/device'
 import { useSecurityConfirm } from '~/composables/useSecurityConfirm'
 
@@ -32,7 +32,7 @@ export type ConfigDanger = {
   link?: { label: string, to: string }
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   title?: string
   description: string
   icon?: string
@@ -47,7 +47,12 @@ const props = defineProps<{
   applyLoaded?: (cfg: Record<string, unknown>, set: (key: string, value: unknown) => void) => void
   danger?: (state: Record<string, unknown>) => ConfigDanger[]
   headerActions?: { label: string, to: string }[]
-}>()
+}>(), {
+  // Boolean props are `false` when absent, so the default must be explicit:
+  // otherwise `savable !== false` would hide the action bar on every page.
+  savable: true,
+  readonly: false
+})
 
 const toast = useToast()
 const { protocol, region, target } = useDeviceProfile()
@@ -64,8 +69,8 @@ const heroId = computed(() => heroTitle.value.toLowerCase().replaceAll(' ', '-')
 const pageId = computed<PageId | undefined>(() => {
   const segment = route.path.split('/')[2]
   const map: Record<string, PageId | undefined> = {
-    nation: 'nation', identity: 'identity',
-    hardware: 'hardware', system: 'system', security: 'system'
+    'nation': 'nation', 'nation-standard-transmission': 'nation', 'identity': 'identity',
+    'hardware': 'hardware', 'system': 'system', 'security': 'system'
   }
   return segment ? map[segment] : undefined
 })
@@ -191,7 +196,9 @@ const fieldsFor = (sections: ConfigSection[]) => sections.flatMap(section => sec
 
 const initialValue = (field: ConfigField): string | number | boolean => {
   if (field.name === 'protocol') return protocol.value
-  if (field.name === 'region') return region.value
+  if (field.name === 'region' || field.name === 'region_select') {
+    return region.value === 'auto' ? 'auto' : region.value.toUpperCase()
+  }
   if (field.name === 'target') return target.value
   return field.value ?? (field.type === 'toggle' ? false : '')
 }
@@ -218,9 +225,16 @@ watch(() => state.protocol, (value) => {
   if (typeof value === 'string') protocol.value = value as typeof protocol.value
 })
 
-watch(() => state.region, (value) => {
-  if (typeof value === 'string') region.value = value as typeof region.value
-})
+const syncRegion = (value: unknown) => {
+  if (typeof value !== 'string') return
+  const normalized = value.toLowerCase()
+  if (normalized === 'auto' || ['eur', 'faa', 'jpn', 'can', 'aus', 'nzl', 'chn'].includes(normalized)) {
+    region.value = normalized as typeof region.value
+  }
+}
+
+watch(() => state.region, syncRegion)
+watch(() => state.region_select, syncRegion)
 
 watch(() => state.target, (value) => {
   if (typeof value === 'string') target.value = value as typeof target.value
@@ -229,40 +243,75 @@ watch(() => state.target, (value) => {
 const errors = reactive<Record<string, string>>({})
 const isSaving = ref(false)
 
+const RATE_FIELDS = new Set(['wifi_bcn_rate_hz', 'wifi_nan_rate_hz', 'ble4_rate_hz', 'ble5_rate_hz'])
+const GPIO_FIELDS = new Set([
+  'tx_pin', 'rx_pin', 'dronecan_rx_gpio', 'dronecan_tx_gpio',
+  'led_r_gpio', 'led_g_gpio', 'led_b_gpio', 'ota_trigger_gpio'
+])
+const ID_FIELDS = new Set(['uas_id', 'operator_id', 'uas_id_2'])
+// Firmware string limits; keep the UI in sync with the NUL-terminated buffers.
+const TEXT_LIMITS: Record<string, { max: number, min?: number, label: string }> = {
+  self_id_text: { max: LIMITS.selfIdMax, label: 'Self-ID' },
+  wifi_ssid: { max: LIMITS.wifiSsidMax, min: 1, label: 'SSID' }
+}
+
+const inRange = (value: number, min: number, max: number) => value >= min && value <= max
+
 const validateField = (field: ConfigField) => {
   if (props.readonly || field.disabled) {
     Reflect.deleteProperty(errors, field.name)
     return true
   }
 
-  const value = state[field.name]
-  const text = typeof value === 'string' ? value.trim() : value
+  const raw = state[field.name]
+  const text = typeof raw === 'string' ? raw.trim() : raw
+  const numeric = Number(text)
   let message = ''
 
-  if (field.type === 'number' && (text === '' || !Number.isFinite(Number(text)))) {
+  if (field.type === 'number' && (text === '' || text === null || !Number.isFinite(numeric))) {
     message = 'Enter a valid number.'
-  } else if (field.name === 'operator_id' && ['auto', 'eur', 'faa', 'can', 'aus'].includes(region.value) && !text) {
-    message = 'Operator ID is required for the selected region.'
-  } else if (['uas_id', 'operator_id', 'second_id'].includes(field.name) && text && !/^[A-Za-z0-9_.:/ -]{3,32}$/.test(String(text))) {
+  } else if (ID_FIELDS.has(field.name) && text && !/^[A-Za-z0-9_.:/ -]{3,32}$/.test(String(text))) {
     message = 'Use 3-32 letters, numbers or . _ : / -.'
-  } else if (field.name === 'self_id' && text && String(text).length > 23) {
-    message = 'Self-ID must be 23 characters or fewer.'
-  } else if (field.name === 'ssid' && (!text || String(text).length > 32)) {
-    message = 'SSID must contain 1-32 characters.'
-  } else if (field.name === 'password' && String(text).length > 0 && (String(text).length < 8 || String(text).length > 63)) {
-    message = 'Password must be empty or 8-63 characters.'
-  } else if (['latitude', 'op_lat'].includes(field.name) && (Number(text) < -90 || Number(text) > 90)) {
+  } else if (field.name === 'operator_id' && !text && (region.value === 'eur' || region.value === 'auto')) {
+    message = 'Operator ID is required for the selected region.'
+  } else if (TEXT_LIMITS[field.name]) {
+    const limit = TEXT_LIMITS[field.name]!
+    const length = String(text).length
+    if ((limit.min !== undefined && length < limit.min) || length > limit.max) {
+      message = limit.min
+        ? `${limit.label} must contain ${limit.min}-${limit.max} characters.`
+        : `${limit.label} must be ${limit.max} characters or fewer.`
+    }
+  } else if (field.name === 'wifi_password' && String(text).length > 0 && !inRange(String(text).length, 8, LIMITS.wifiPassMax)) {
+    message = `Password must be empty or 8-${LIMITS.wifiPassMax} characters.`
+  } else if (field.name === 'operator_lat' && !inRange(numeric, -90, 90)) {
     message = 'Latitude must be between -90 and 90.'
-  } else if (['longitude', 'op_lon'].includes(field.name) && (Number(text) < -180 || Number(text) > 180)) {
+  } else if (field.name === 'operator_lon' && !inRange(numeric, -180, 180)) {
     message = 'Longitude must be between -180 and 180.'
-  } else if (['channel', 'wifi_channel'].includes(field.name) && (Number(text) < 1 || Number(text) > 13 || !Number.isInteger(Number(text)))) {
+  } else if (field.name === 'wifi_channel' && (!Number.isInteger(numeric) || !inRange(numeric, ...LIMITS.wifiChannel))) {
     message = 'WiFi channel must be an integer from 1 to 13.'
-  } else if (field.name.includes('rate') && (Number(text) < 0 || Number(text) > 5)) {
+  } else if (RATE_FIELDS.has(field.name) && !inRange(numeric, ...LIMITS.rateHz)) {
     message = 'Rate must be between 0 and 5 Hz.'
-  } else if (field.name === 'startup_delay' && (Number(text) < 0 || Number(text) > 30000)) {
+  } else if (field.name === 'start_delay_ms' && !inRange(numeric, ...LIMITS.startDelayMs)) {
     message = 'Startup delay must be between 0 and 30000 ms.'
-  } else if (field.name.endsWith('_gpio') || field.name.endsWith('_pin')) {
-    if (!Number.isInteger(Number(text)) || Number(text) < -1 || Number(text) > 48) message = 'GPIO must be an integer from -1 to 48.'
+  } else if (field.name === 'wifi_power_dbm' && !inRange(numeric, ...LIMITS.wifiPowerDbm)) {
+    message = 'WiFi power must be between 2 and 20 dBm.'
+  } else if ((field.name === 'ble4_power_dbm' || field.name === 'ble5_power_dbm') && !inRange(numeric, ...LIMITS.blePowerDbm)) {
+    message = 'BLE power must be between -27 and 18 dBm.'
+  } else if (field.name === 'mavlink_sysid' && !inRange(numeric, ...LIMITS.mavSysid)) {
+    message = 'MAVLink SysID must be between 0 and 254.'
+  } else if (field.name === 'area_count' && (!Number.isInteger(numeric) || !inRange(numeric, 0, 65535))) {
+    message = 'Area count must be an integer from 0 to 65535.'
+  } else if (field.name === 'area_radius' && !inRange(numeric, 0, LIMITS.areaRadiusMax)) {
+    message = `Area radius must be between 0 and ${LIMITS.areaRadiusMax} m.`
+  } else if ((field.name === 'area_ceiling' || field.name === 'area_floor') && !inRange(numeric, LIMITS.areaAltitudeMin, LIMITS.areaAltitudeMax)) {
+    message = `Area altitude must be between ${LIMITS.areaAltitudeMin} and ${LIMITS.areaAltitudeMax} m.`
+  } else if (field.name === 'baud_rate' && !(BAUD_RATES as readonly number[]).includes(numeric)) {
+    message = 'Choose one of the supported UART baud rates.'
+  } else if (field.name === 'dronecan_bitrate' && !(CAN_BITRATES as readonly number[]).includes(numeric)) {
+    message = 'Choose one of the supported DroneCAN bitrates.'
+  } else if (GPIO_FIELDS.has(field.name) && (!Number.isInteger(numeric) || !inRange(numeric, ...LIMITS.gpioGeneric))) {
+    message = `GPIO must be an integer from ${LIMITS.gpioGeneric[0]} to ${LIMITS.gpioGeneric[1]}.`
   }
 
   if (message) errors[field.name] = message
@@ -281,14 +330,16 @@ const validateCompatibility = () => {
     valid = false
   }
 
-  if (state.can_rx !== undefined && state.can_tx !== undefined && ((state.can_rx === -1) !== (state.can_tx === -1))) {
-    errors.can_rx = 'Configure both DroneCAN pins or disable both.'
-    errors.can_tx = 'Configure both DroneCAN pins or disable both.'
+  const canRx = Number(state.dronecan_rx_gpio ?? -1)
+  const canTx = Number(state.dronecan_tx_gpio ?? -1)
+  if ((canRx < 0) !== (canTx < 0)) {
+    errors.dronecan_rx_gpio = 'Configure both DroneCAN pins or disable both.'
+    errors.dronecan_tx_gpio = 'Configure both DroneCAN pins or disable both.'
     valid = false
   }
 
-  if (state.mavlink_usb === true && !['auto', 'mavlink'].includes(protocol.value)) {
-    errors.mavlink_usb = 'MAVLink USB requires MAVLink or Auto-detect protocol.'
+  if (state.mavlink_usb_enable === true && !['auto', 'mavlink'].includes(protocol.value)) {
+    errors.mavlink_usb_enable = 'MAVLink USB requires MAVLink or Auto-detect protocol.'
     valid = false
   }
 
@@ -319,12 +370,28 @@ const buildPayload = () => {
   return props.mapPayload ? props.mapPayload({ ...state }) : payload
 }
 
+const isDirty = computed(() => {
+  if (!loadedSnapshot.value) return false
+  const payload = buildPayload()
+  return Object.keys(payload).some(key => JSON.stringify(payload[key]) !== JSON.stringify(loadedSnapshot.value?.[key]))
+})
+
+onBeforeRouteLeave(() => {
+  if (!isDirty.value || isSaving.value) return true
+  return window.confirm('You have unsaved configuration changes. Leave this page and discard them?')
+})
+
 const toDeviceConfig = (): DeviceConfig => {
   const raw = props.mapPayload ? props.mapPayload({ ...state }) : { ...state }
   const out = { ...DEFAULTS } as DeviceConfig
   for (const key of Object.keys(DEFAULTS)) {
     const value = (raw as Record<string, unknown>)[key]
     if (value !== undefined && value !== '') (out as unknown as Record<string, unknown>)[key] = value
+  }
+  // Pages other than Nation/Identity still need the profile selected elsewhere:
+  // the schema uses the region to decide which identity fields are required.
+  if ((raw as Record<string, unknown>).region === undefined) {
+    out.region = region.value === 'auto' ? 'auto' : region.value.toUpperCase() as DeviceConfig['region']
   }
   return out
 }
@@ -421,12 +488,21 @@ const importConfig = async (event: Event) => {
 
   try {
     const parsed = JSON.parse(await file.text()) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('The selected file does not contain a configuration object.')
+    }
     let applied = 0
     for (const field of fieldsFor(props.sections)) {
       if (parsed[field.name] !== undefined) {
         state[field.name] = parsed[field.name]
         applied += 1
       }
+    }
+    // Bitmask options (and their visible toggles) are not stored under the
+    // toggle names, so let the page decode them from a merged payload.
+    if (props.applyLoaded) {
+      props.applyLoaded({ ...buildPayload(), ...parsed }, setValue)
+      if (applied === 0 && parsed.options !== undefined) applied += 1
     }
     if (applied === 0) throw new Error('No matching fields')
     validateCompatibility()
@@ -539,18 +615,22 @@ const save = async () => {
     if (loadedSnapshot.value) {
       for (const k of Object.keys(payload)) loadedSnapshot.value[k] = payload[k]
     }
-  } catch {
+  } catch (error: unknown) {
+    const err = error as { data?: { message?: string, error?: string }, message?: string }
+    const detail = err?.data?.message || err?.data?.error || err?.message || ''
+    const rejected = isEspConnected.value && !!detail && !/fetch|network|timeout|abort|reach|connect/i.test(detail)
+    const description = !isEspConnected.value
+      ? 'The device is not connected. Set the ESP address from the header.'
+      : rejected
+        ? detail
+        : lastError.value ?? 'The device did not accept the configuration.'
     toast.add({
-      title: 'ESP unreachable',
-      description: !isEspConnected.value
-        ? 'The device is not connected. Set the ESP address from the header.'
-        : lastError.value ?? 'The device did not accept the configuration.',
+      title: rejected ? 'Configuration rejected' : 'ESP unreachable',
+      description,
       icon: 'i-lucide-circle-alert',
       color: 'error'
     })
-    notifyError('ESP unreachable', !isEspConnected.value
-      ? 'The device is not connected. Set the ESP address from the header.'
-      : lastError.value ?? 'The device did not accept the configuration.')
+    notifyError(rejected ? 'Configuration rejected' : 'ESP unreachable', description)
   } finally {
     isSaving.value = false
   }
@@ -583,7 +663,12 @@ const save = async () => {
           </template>
         </PageHero>
 
+        <slot name="after-hero" />
+
         <slot name="before-form" />
+        <div v-if="$slots.extraTop" class="space-y-6">
+          <slot name="extraTop" />
+        </div>
         <form class="space-y-5" @submit.prevent="save">
           <ContentSection
             v-for="section in sections"
@@ -606,7 +691,7 @@ const save = async () => {
                 <UFormField
                   v-else
                   :label="field.label"
-                  :description="field.description"
+                  :help="field.description"
                   :error="errors[field.name]"
                   :class="field.type === 'textarea' ? 'md:col-span-2' : ''"
                 >
@@ -783,8 +868,20 @@ const save = async () => {
               type="button"
               color="neutral"
               variant="ghost"
+              icon="i-lucide-refresh-cw"
+              label="Reload"
+              :disabled="!canConfig || isSaving"
+              title="Discard local edits and read the configuration again from the device"
+              @click="loadConfig"
+            />
+            <UButton
+              type="button"
+              color="neutral"
+              variant="ghost"
               icon="i-lucide-upload"
-              label="Import"
+              label="Import page"
+              :disabled="load && !configLoaded"
+              title="Import a JSON file exported from this page"
               @click="fileInput?.click()"
             />
             <UButton
@@ -792,9 +889,14 @@ const save = async () => {
               color="neutral"
               variant="ghost"
               icon="i-lucide-download"
-              label="Export"
+              label="Export page"
+              :disabled="load && !configLoaded"
+              title="Export only the fields shown on this page"
               @click="exportConfig"
             />
+            <span v-if="isDirty" class="mr-auto text-xs font-medium text-warning">
+              Unsaved changes
+            </span>
             <UButton
               type="submit"
               color="primary"
@@ -813,10 +915,6 @@ const save = async () => {
             >
           </div>
         </form>
-
-        <div v-if="$slots.extraTop" class="space-y-6 mb-6">
-          <slot name="extraTop" />
-        </div>
 
         <div v-if="$slots.extra" class="space-y-6">
           <slot name="extra" />

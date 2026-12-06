@@ -4,7 +4,7 @@ import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui/runtime/c
 import { useMediaQuery } from '@vueuse/core'
 import { appRepoUrl, assetUrl, espDefaultIp } from '~/config/app'
 import { sectionSearchText, guideSections } from '~/config/guide'
-import { appSettingEntries, contentKeywords, loadAutoSearchIndex, referenceEntries, searchSummary, toCommandItems } from '~/config/search'
+import { appSettingEntries, contentKeywords, loadAutoSearchIndex, quickActionEntries, referenceEntries, searchSummary, toCommandItems } from '~/config/search'
 import type { AutoSearchIndex, SearchAction } from '~/config/search'
 import { pageDescriptions, pageForRoute, pageGroups, pageStatusMeta } from '~/pages.config'
 import type { PageStatus } from '~/pages.config'
@@ -21,7 +21,7 @@ const openSearch = () => {
   nuxtApp.hooks.callHook('dashboard:search:toggle')
 }
 const { settings } = useAppSettings()
-const { espIp, isEspConnected, isChecking, lastError, isSimulated, isWifiTransport, isUsbTransport, connect, refresh, proxyFetch } = useEspConnection()
+const { espIp, isEspConnected, isChecking, lastError, isSimulated, isWifiTransport, isUsbTransport, connect, refresh, initConnection, proxyFetch } = useEspConnection()
 const { status: telemetryStatus } = useTelemetry()
 const { target } = useDeviceProfile()
 const { unreadCount } = useNotifications()
@@ -57,15 +57,26 @@ const usbPort = ref('COM3')
 const toast = useToast()
 
 const saveUsbPort = () => {
-  if (import.meta.client) localStorage.setItem(USB_PORT_KEY, usbPort.value.trim())
+  if (import.meta.client) {
+    try {
+      localStorage.setItem(USB_PORT_KEY, usbPort.value.trim())
+    } catch {
+      // storage unavailable (private mode/quota): keep the in-memory value
+    }
+  }
   isEspIpOpen.value = false
 }
 
 onMounted(() => {
   if (import.meta.client) {
-    const stored = localStorage.getItem(USB_PORT_KEY)
-    if (stored) usbPort.value = stored
+    try {
+      const stored = localStorage.getItem(USB_PORT_KEY)
+      if (stored) usbPort.value = stored
+    } catch {
+      // ignore storage errors (private mode/blocked storage)
+    }
   }
+  initConnection()
 })
 const alwaysAvailableRoutes = computed(() => {
   const routes = new Set<string>(['/'])
@@ -275,15 +286,23 @@ const lastTabKey = 'omnirid:last-tab'
 
 watch(() => route.path, (path) => {
   if (import.meta.client && settings.value.reopenLastTab && path !== '/') {
-    localStorage.setItem(lastTabKey, path)
+    try {
+      localStorage.setItem(lastTabKey, path)
+    } catch {
+      // storage unavailable: remembering the last tab is best-effort
+    }
   }
 })
 
 watch(() => isEspConnected.value, (connected) => {
   if (!connected || !settings.value.reopenLastTab || !import.meta.client) return
-  const last = localStorage.getItem(lastTabKey)
-  if (last && last !== route.path && pageForRoute(last)) {
-    router.push(last).catch(() => {})
+  try {
+    const last = localStorage.getItem(lastTabKey)
+    if (last && last !== route.path && pageForRoute(last)) {
+      router.push(last).catch(() => {})
+    }
+  } catch {
+    // ignore storage errors (private mode/blocked storage)
   }
 })
 
@@ -347,6 +366,9 @@ const searchFuse = {
 
 const runSearchAction = (action: SearchAction) => {
   if (action === 'open-settings') isSettingsOpen.value = true
+  else if (action === 'open-checklist') isChecklistOpen.value = true
+  else if (action === 'open-connection') isEspIpOpen.value = true
+  else if (action === 'open-notifications') isNotificationsSlideoverOpen.value = true
 }
 
 // The automatic index (settings, actions, reference data) is derived from the
@@ -405,6 +427,7 @@ const groups = computed(() => {
 
   const dynamic: CommandPaletteGroup<CommandPaletteItem>[] = searching && auto
     ? [
+        { id: 'quick-actions', label: 'Quick actions', items: toCommandItems(quickActionEntries(), runSearchAction) },
         { id: 'features', label: 'Features & settings', items: toCommandItems(appSettingEntries(), runSearchAction) },
         { id: 'fields', label: 'Settings & fields', items: toCommandItems(auto.fields) },
         { id: 'actions', label: 'Commands & actions', items: toCommandItems(auto.actions) },
@@ -851,6 +874,8 @@ watch(searchTerm, (term) => {
                 @click="openMobileSettings"
               />
             </div>
+
+            <AppSupportButton :collapsed="collapsed" />
 
             <UPopover :content="{ sideOffset: 8 }">
               <UButton

@@ -8,11 +8,20 @@ withDefaults(defineProps<{ scrollClass?: string }>(), { scrollClass: 'max-h-[60v
 
 const { settings, loaded } = useAppSettings()
 const defaultCityDraft = ref(settings.value.defaultCity)
+const toast = useToast()
 
-const languageOptions = [
-  { label: 'English', value: 'en' },
-  { label: 'Italiano', value: 'it' }
-]
+const applyDefaultCity = () => {
+  const city = defaultCityDraft.value.trim()
+  if (!city) return
+  settings.value.defaultCity = city
+  defaultCityDraft.value = city
+  toast.add({
+    title: 'Default city saved',
+    description: `The map will center on “${city}”.`,
+    icon: 'i-lucide-check',
+    color: 'success'
+  })
+}
 
 const virtualConnectionOptions: { label: string, value: VirtualConnection, icon: string }[] = [
   { label: 'WiFi', value: 'wifi', icon: 'i-lucide-wifi' },
@@ -51,23 +60,24 @@ watch(loaded, (isLoaded) => {
                 :min="50"
                 :max="150"
                 :step="5"
+                aria-label="Interface scale"
               />
             </div>
           </div>
           <div class="flex items-center justify-between gap-4 py-3">
             <div>
               <p class="text-sm font-medium text-highlighted">
-                Select default language
+                Language
               </p>
               <p class="mt-0.5 text-xs text-muted">
-                Language shown in the interface.
+                The interface is currently available in English only.
               </p>
             </div>
-            <USelect
-              v-model="settings.language"
-              :items="languageOptions"
-              value-key="value"
-              class="w-28 shrink-0"
+            <UBadge
+              color="neutral"
+              variant="subtle"
+              label="English"
+              class="shrink-0"
             />
           </div>
         </div>
@@ -116,12 +126,12 @@ watch(loaded, (isLoaded) => {
                 class="min-w-0 flex-1"
                 placeholder="e.g. Rome, Italy"
                 aria-label="Default map city"
-                @keydown.enter="settings.defaultCity = defaultCityDraft.trim()"
+                @keydown.enter="applyDefaultCity"
               />
               <UButton
                 label="Set city"
                 :disabled="!defaultCityDraft.trim()"
-                @click="settings.defaultCity = defaultCityDraft.trim()"
+                @click="applyDefaultCity"
               />
             </div>
           </div>

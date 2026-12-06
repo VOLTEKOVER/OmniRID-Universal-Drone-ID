@@ -171,7 +171,16 @@ const _useEspConnection = () => {
     return true
   }
 
+  const rejectPendingConfigRequest = (reason: string) => {
+    const pending = pendingConfigRequest.value
+    pendingConfigRequest.value = null
+    if (pending) pending.reject(new Error(reason))
+  }
+
   const requestConfigAuthModal = <T = unknown>(path: string, options: ProxyOptions) => {
+    // A second protected write while the modal is open would otherwise drop
+    // the first promise forever. Reject the older one explicitly.
+    rejectPendingConfigRequest('Superseded by a newer request')
     return new Promise<T>((resolve, reject) => {
       pendingConfigRequest.value = {
         path,
@@ -183,6 +192,14 @@ const _useEspConnection = () => {
         window.dispatchEvent(new CustomEvent('omnirid:config-auth-required'))
       }
     })
+  }
+
+  const cancelConfigAuth = () => {
+    // Dismiss the modal for this session. The firmware still enforces auth:
+    // the next write will be rejected with 401 and reopen the prompt.
+    configAuthRequired.value = false
+    configAuthError.value = ''
+    rejectPendingConfigRequest('Authentication cancelled')
   }
 
   const tokenStorageKey = (key: string) => `${APP_AUTH_TOKEN_KEY}:${key}`
@@ -303,15 +320,13 @@ const _useEspConnection = () => {
         timeout: 6000
       })
       if (res?.ok === false || res?.authenticated === false) {
-        configAuthError.value = (res?.error as string) || 'Password errata'
+        configAuthError.value = (res?.error as string) || 'Incorrect password'
         throw new Error(configAuthError.value)
       }
       const token = typeof res?.token === 'string' ? res.token : ''
       if (token) storeToken(getConnKey(), token)
       configAuthenticated.value = true
-      if (res?.required !== false) {
-        configAuthRequired.value = configAuthRequired.value || true
-      }
+      if (res?.required !== false) configAuthRequired.value = true
       configAuthError.value = ''
       const pending = pendingConfigRequest.value
       if (pending) {
@@ -345,6 +360,8 @@ const _useEspConnection = () => {
       }
       if (path === 'api/status') return virtualTelemetry() as T
       if (path === 'api/memory') return { heap: null, flash: { available: false }, sd: { available: false }, simulated: true } as T
+      if (path === 'api/app/auth/status') return { required: false, authenticated: true, passwordSet: false, virtual: true } as T
+      if (path === 'api/app/auth/set') return { ok: true, virtual: true } as T
       return { ok: true, virtual: true } as T
     }
 
@@ -438,17 +455,23 @@ const _useEspConnection = () => {
     appAuthToken.value = ''
     configAuthenticated.value = false
     configAuthError.value = ''
+    rejectPendingConfigRequest('Signed out')
   }
 
   const connect = async (address: string) => {
-    espIp.value = address
+    rejectPendingConfigRequest('Device connection changed')
+    const next = address.trim()
+    espIp.value = next
     if (import.meta.client) {
-      localStorage.setItem(ESP_IP_KEY, address)
+      try {
+        localStorage.setItem(ESP_IP_KEY, next)
+      } catch {
+        // ignore storage errors (private mode/quota)
+      }
     }
     configAuthenticated.value = false
     configAuthRequired.value = false
     configAuthChecked.value = false
-    pendingConfigRequest.value = null
     configAuthError.value = ''
     await refresh()
   }
@@ -457,15 +480,26 @@ const _useEspConnection = () => {
     refresh()
   })
 
-  onMounted(() => {
-    if (import.meta.client) {
+  const restoreStoredAddress = () => {
+    if (!import.meta.client) return
+    try {
       const stored = localStorage.getItem(ESP_IP_KEY)
       if (stored && stored !== espIp.value) {
         espIp.value = stored
       }
+    } catch {
+      // ignore storage errors (private mode/blocked storage)
     }
-    refresh()
-  })
+  }
+
+  // Called by the app shell once, instead of an `onMounted` here: this
+  // composable is also first created by route middleware, outside a component
+  // instance, where lifecycle hooks would never run.
+  const initConnection = async () => {
+    restoreStoredAddress()
+    if (isChecking.value) return
+    await refresh()
+  }
 
   return {
     espIp,
@@ -483,6 +517,7 @@ const _useEspConnection = () => {
     canFlashUsb,
     proxyFetch,
     refresh,
+    initConnection,
     connect,
     configAuthRequired,
     configAuthenticated,
@@ -490,6 +525,7 @@ const _useEspConnection = () => {
     configAuthChecked,
     checkConfigAuth,
     submitConfigAuth,
+    cancelConfigAuth,
     logout,
     pendingConfigRequest
   }

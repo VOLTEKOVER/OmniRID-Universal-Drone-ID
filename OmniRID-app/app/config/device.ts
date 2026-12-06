@@ -1,4 +1,4 @@
-export type PageId = 'nation' | 'transmission' | 'identity' | 'ap' | 'fc' | 'hardware' | 'system'
+export type PageId = 'nation' | 'transmission' | 'identity' | 'fc' | 'hardware' | 'system'
 export type Severity = 'error' | 'warning'
 export interface Issue {
   field: string
@@ -19,6 +19,14 @@ export type DeviceConfig = {
   ua_type: number
   operator_id: string
   self_id_text: string
+  self_id_desc_type: number
+  classification_type: number
+  ua_category: number
+  ua_class: number
+  area_count: number
+  area_radius: number
+  area_ceiling: number
+  area_floor: number
   operator_lat: number
   operator_lon: number
   operator_alt: number
@@ -59,6 +67,7 @@ export type DeviceConfig = {
 
   lock_level: 0 | 1 | 2
   options: number
+  auth_private_key: string
   public_key_1: string
   public_key_2: string
   public_key_3: string
@@ -105,6 +114,35 @@ export const UA_TYPES = [
   'Tethered Aircraft', 'Ground Obstacle', 'Other'
 ].map((label, value) => ({ value, label }))
 
+export const SELF_ID_DESC_TYPES = [
+  { value: 0, label: 'Text' },
+  { value: 1, label: 'Emergency' },
+  { value: 2, label: 'Extended status' }
+] as const
+
+export const CLASSIFICATION_TYPES = [
+  { value: 0, label: 'Undeclared' },
+  { value: 1, label: 'European Union (EASA)' }
+] as const
+
+export const UA_CATEGORIES = [
+  { value: 0, label: 'Undeclared' },
+  { value: 1, label: 'Open' },
+  { value: 2, label: 'Specific' },
+  { value: 3, label: 'Certified' }
+] as const
+
+export const UA_CLASSES = [
+  { value: 0, label: 'Undeclared' },
+  { value: 1, label: 'C0' },
+  { value: 2, label: 'C1' },
+  { value: 3, label: 'C2' },
+  { value: 4, label: 'C3' },
+  { value: 5, label: 'C4' },
+  { value: 6, label: 'C5' },
+  { value: 7, label: 'C6' }
+] as const
+
 export const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600] as const
 export const CAN_BITRATES = [125000, 250000, 500000, 1000000] as const
 export const LOCK_LEVELS = [
@@ -121,6 +159,10 @@ export const LIMITS = {
   wifiPassMin: 0,
   wifiPassMax: 32,
   publicKeyMax: 512,
+  authKeyMax: 512,
+  areaRadiusMax: 2550,
+  areaAltitudeMin: -1000,
+  areaAltitudeMax: 31767.5,
   wifiChannel: [1, 13],
   wifiPowerDbm: [2, 20],
   rateHz: [0, 5],
@@ -134,6 +176,8 @@ export const DEFAULTS: DeviceConfig = {
   region: 'auto',
   protocol: 255,
   uas_id: '', id_type: 1, ua_type: 1, operator_id: '', self_id_text: '',
+  self_id_desc_type: 0, classification_type: 0, ua_category: 0, ua_class: 0,
+  area_count: 0, area_radius: 0, area_ceiling: 0, area_floor: 0,
   operator_lat: 0, operator_lon: 0, operator_alt: 0,
   uas_id_2: '', id_type_2: 0, ua_type_2: 0,
   tx_modes: 0,
@@ -146,6 +190,7 @@ export const DEFAULTS: DeviceConfig = {
   dronecan_rx_gpio: -1, dronecan_tx_gpio: -1, dronecan_bitrate: 500000,
   ota_trigger_gpio: -1, mavlink_usb_enable: 0, start_delay_ms: 0,
   lock_level: 0, options: 0,
+  auth_private_key: '',
   public_key_1: '', public_key_2: '', public_key_3: '', public_key_4: '', public_key_5: ''
 }
 
@@ -327,6 +372,29 @@ export function validateConfig(c: DeviceConfig, ctx: ValidationContext = {}): Is
 
   if (c.self_id_text.length > LIMITS.selfIdMax || !isAscii(c.self_id_text))
     err('self_id_text', 'identity', `Maximum ${LIMITS.selfIdMax} ASCII characters.`)
+  if (![0, 1, 2].includes(c.self_id_desc_type))
+    err('self_id_desc_type', 'identity', 'Self-ID description type must be 0 (text), 1 (emergency) or 2 (extended status).')
+
+  if (![0, 1].includes(c.classification_type))
+    err('classification_type', 'identity', 'Classification region must be 0 (undeclared) or 1 (European Union).')
+  if (![0, 1, 2, 3].includes(c.ua_category))
+    err('ua_category', 'identity', 'UA category must be 0-3 (undeclared, open, specific, certified).')
+  if (![0, 1, 2, 3, 4, 5, 6, 7].includes(c.ua_class))
+    err('ua_class', 'identity', 'UA class must be 0-7 (undeclared, C0-C6).')
+  if (!inRange(c.area_count, [0, 65535] as const) || !Number.isInteger(c.area_count))
+    err('area_count', 'identity', 'Area count must be an integer from 0 to 65535.')
+  if (!inRange(c.area_radius, [0, LIMITS.areaRadiusMax] as const))
+    err('area_radius', 'identity', `Area radius must be 0-${LIMITS.areaRadiusMax} m.`)
+  if (!inRange(c.area_ceiling, [LIMITS.areaAltitudeMin, LIMITS.areaAltitudeMax] as const))
+    err('area_ceiling', 'identity', `Area ceiling must be ${LIMITS.areaAltitudeMin}-${LIMITS.areaAltitudeMax} m.`)
+  if (!inRange(c.area_floor, [LIMITS.areaAltitudeMin, LIMITS.areaAltitudeMax] as const))
+    err('area_floor', 'identity', `Area floor must be ${LIMITS.areaAltitudeMin}-${LIMITS.areaAltitudeMax} m.`)
+  if (c.area_floor > c.area_ceiling)
+    warn('area_floor', 'identity', 'Area floor is above the area ceiling.')
+  if ((c.area_count > 0 || c.area_radius > 0) && (c.area_ceiling === 0 && c.area_floor === 0))
+    warn('area_radius', 'identity', 'Area is enabled but ceiling and floor are both 0: receivers will see a zero-height area.')
+  if (c.classification_type === 1 && c.ua_category === 0)
+    warn('ua_category', 'identity', 'EU classification is selected but the UA category is undeclared.')
 
   const uas2 = c.uas_id_2.trim()
   if (uas2.length > LIMITS.uasIdMax || !isAscii(uas2)) err('uas_id_2', 'identity', `Maximum ${LIMITS.uasIdMax} ASCII characters.`)
@@ -376,9 +444,9 @@ export function validateConfig(c: DeviceConfig, ctx: ValidationContext = {}): Is
   }
 
   const ssid = c.wifi_ssid
-  if (!ssid.trim() || ssid.length > LIMITS.wifiSsidMax) err('wifi_ssid', 'ap', `SSID is required, maximum ${LIMITS.wifiSsidMax} characters.`)
+  if (!ssid.trim() || ssid.length > LIMITS.wifiSsidMax) err('wifi_ssid', 'hardware', `SSID is required, maximum ${LIMITS.wifiSsidMax} characters.`)
   if (c.wifi_password && (c.wifi_password.length < LIMITS.wifiPassMin || c.wifi_password.length > LIMITS.wifiPassMax))
-    err('wifi_password', 'ap', `Leave empty or use ${LIMITS.wifiPassMin}-${LIMITS.wifiPassMax} characters.`)
+    err('wifi_password', 'hardware', `Leave empty or use ${LIMITS.wifiPassMin}-${LIMITS.wifiPassMax} characters.`)
 
   if (![255, 1, 2, 3, 4].includes(c.protocol)) err('protocol', 'fc', 'Invalid protocol.')
   if (c.protocol !== 4 && !(BAUD_RATES as readonly number[]).includes(c.baud_rate)) err('baud_rate', 'fc', 'Invalid baud rate.')
@@ -413,6 +481,8 @@ export function validateConfig(c: DeviceConfig, ctx: ValidationContext = {}): Is
   if (c.mavlink_usb_enable && chip && featureLevel(chip, 'mavlinkUsb') === 'no')
     err('mavlink_usb_enable', 'hardware', CHIPS[chip].reasons.mavlinkUsb ?? 'MAVLink USB is not available on this chip.')
 
+  if (c.auth_private_key.length > LIMITS.authKeyMax)
+    err('auth_private_key', 'system', `Maximum ${LIMITS.authKeyMax} characters.`)
   KEYS.forEach((i) => {
     const m = validatePublicKey(c[`public_key_${i}` as const])
     if (m) err(`public_key_${i}`, 'system', m)

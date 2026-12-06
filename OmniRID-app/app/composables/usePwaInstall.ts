@@ -3,6 +3,10 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
+// Install a single pair of window listeners for the whole app lifetime: the
+// composable can be called by several components.
+let listenersAttached = false
+
 export const usePwaInstall = () => {
   const deferredPrompt = useState<BeforeInstallPromptEvent | null>('omnirid-pwa-deferred-prompt', () => null)
   const isInstalled = useState<boolean>('omnirid-pwa-installed', () => false)
@@ -14,16 +18,19 @@ export const usePwaInstall = () => {
       isInstalled.value = true
     }
 
-    window.addEventListener('beforeinstallprompt', (e) => {
-      const event = e as BeforeInstallPromptEvent
-      event.preventDefault()
-      deferredPrompt.value = event
-    })
+    if (!listenersAttached) {
+      listenersAttached = true
+      window.addEventListener('beforeinstallprompt', (e) => {
+        const event = e as BeforeInstallPromptEvent
+        event.preventDefault()
+        deferredPrompt.value = event
+      })
 
-    window.addEventListener('appinstalled', () => {
-      deferredPrompt.value = null
-      isInstalled.value = true
-    })
+      window.addEventListener('appinstalled', () => {
+        deferredPrompt.value = null
+        isInstalled.value = true
+      })
+    }
   }
 
   const install = async () => {

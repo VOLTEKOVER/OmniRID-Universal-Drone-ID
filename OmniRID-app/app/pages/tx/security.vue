@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { ConfigSection, ConfigDanger } from '~/components/device/ConfigPage.vue'
-import { LOCK_LEVELS, validateConfig as validateDeviceConfig, detectChip } from '~/config/device'
+import { LOCK_LEVELS, OPTIONS, hasFlag, setFlag, validateConfig as validateDeviceConfig, detectChip } from '~/config/device'
 import type { DeviceConfig, Issue } from '~/config/device'
 import { useDeviceProfile } from '~/composables/useDeviceProfile'
 import ContentSection from '~/components/ContentSection.vue'
 import { useSecurityConfirm } from '~/composables/useSecurityConfirm'
 
 const { target } = useDeviceProfile()
-const { proxyFetch, isEspConnected } = useEspConnection()
+const { proxyFetch, canConfig } = useEspConnection()
 const toast = useToast()
 const lockLevelState = useState<number>('omnirid-device-lock-level', () => 0)
+const loadedOptions = ref(0)
 const { confirm: securityConfirm } = useSecurityConfirm()
 
 const lockOptions = LOCK_LEVELS.map(l => ({ label: l.label, value: String(l.value) }))
@@ -24,6 +25,20 @@ const sections = computed<ConfigSection[]>(() => [{
       description: '0 — Normal: no restrictions. 1 — Locked: only commands signed with a registered public key are accepted; the web UI stays accessible but factory reset via CLI requires authentication. 2 — eFuse permanent: burns one-time programmable fuses to enforce the lock; this cannot be undone and may brick the device if keys are lost! Set at least one public key before enabling lock levels 1 or 2.'
     },
     ...keyOptions
+  ]
+}, {
+  title: 'Broadcast authentication (Ed25519)',
+  description: 'Private key used to sign the UAS ID in the Authentication messages. The firmware never reads it back, so re-enter it only when you want to change it.',
+  fields: [
+    {
+      name: 'opt_ed25519_auth', label: 'Ed25519 auth on transmitted IDs', type: 'toggle', value: false,
+      description: 'Sign the transmitted identity with the Ed25519 private key below.'
+    },
+    {
+      name: 'auth_private_key', label: 'Ed25519 private key (PEM)', type: 'textarea', value: '',
+      placeholder: '-----BEGIN PRIVATE KEY-----', maxlength: 512,
+      description: 'PKCS#8 PEM Ed25519 private key. Leave empty to keep the key currently stored on the device.'
+    }
   ]
 }])
 
@@ -50,8 +65,13 @@ const danger = (state: Record<string, unknown>): ConfigDanger[] => {
 }
 
 const mapPayload = (state: Record<string, unknown>): Record<string, unknown> => {
-  const out: Record<string, unknown> = { lock_level: Number(state.lock_level ?? 0) }
+  const out: Record<string, unknown> = {
+    lock_level: Number(state.lock_level ?? 0),
+    options: setFlag(loadedOptions.value, OPTIONS.ed25519Auth, !!state.opt_ed25519_auth)
+  }
   for (let i = 1; i <= 5; i++) out[`public_key_${i}`] = String(state[`public_key_${i}`] ?? '')
+  const authKey = String(state.auth_private_key ?? '')
+  if (authKey.trim()) out.auth_private_key = authKey
   return out
 }
 
@@ -59,7 +79,11 @@ const applyLoaded = (cfg: Record<string, unknown>, set: (key: string, value: unk
   const lock = Number(cfg.lock_level ?? 0)
   set('lock_level', String(lock))
   lockLevelState.value = Number.isFinite(lock) ? lock : 0
+  const options = Number(cfg.options ?? 0)
+  loadedOptions.value = options
+  set('opt_ed25519_auth', hasFlag(options, OPTIONS.ed25519Auth))
   for (let i = 1; i <= 5; i++) set(`public_key_${i}`, String(cfg[`public_key_${i}`] ?? ''))
+  set('auth_private_key', '')
 }
 
 const validate = (cfg: DeviceConfig): Issue[] => validateDeviceConfig(cfg, { chip: detectChip(target.value) })
@@ -71,20 +95,11 @@ const appAuthState = reactive({
   confirmPassword: ''
 })
 
-watch(() => appAuthState.currentPassword, () => {
-  // trigger reactivity
-})
-watch(() => appAuthState.newPassword, () => {
-  // trigger reactivity
-})
-watch(() => appAuthState.confirmPassword, () => {
-  // trigger reactivity
-})
 const appAuthLoading = ref(false)
 const appAuthError = ref('')
 
 const loadAppAuthStatus = async () => {
-  if (!isEspConnected.value) return
+  if (!canConfig.value) return
   try {
     const res = await proxyFetch<Record<string, unknown>>('api/app/auth/status', { timeout: 4000 })
     appAuthState.passwordSet = res?.passwordSet === true || res?.required === true || res?.enabled === true
@@ -98,7 +113,7 @@ onMounted(() => {
   loadAppAuthStatus()
 })
 
-watch(() => isEspConnected.value, (v) => {
+watch(canConfig, (v) => {
   if (v) loadAppAuthStatus()
   else {
     appAuthState.passwordSet = false
@@ -110,7 +125,7 @@ watch(() => isEspConnected.value, (v) => {
 
 const canSaveAppAuth = computed(() => {
   if (appAuthLoading.value) return false
-  if (!isEspConnected.value) return false
+  if (!canConfig.value) return false
   if (!appAuthState.newPassword || String(appAuthState.newPassword).length === 0) return false
   if (appAuthState.newPassword !== appAuthState.confirmPassword) return false
   if (appAuthState.passwordSet && (!appAuthState.currentPassword || String(appAuthState.currentPassword).trim().length === 0)) return false

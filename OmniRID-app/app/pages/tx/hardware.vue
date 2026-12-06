@@ -18,17 +18,19 @@ const sysidDescription = computed(() => isMavlink.value
   ? '0 = auto-detect. Recommended to set the flight controller SysID when using MAVLink.'
   : '0 = auto-detect. Required only when a specific protocol is set.')
 
+// Only the options owned by this page. Other option bits are preserved as-is
+// through `loadedOptions`, so saving Hardware never clears Identity/Security
+// settings.
 const OPTION_TOGGLES = [
   { name: 'opt_force_arm', flag: OPTIONS.forceArm, label: 'Force ARM OK', description: 'Allow arming without safety checks. Test option only; never use for real flights.' },
-  { name: 'opt_no_save_basic_id', flag: OPTIONS.noSaveBasicId, label: 'Don\'t save BasicID to NVS', description: 'Keep the Basic ID in RAM only; identity must be re-applied on every boot.' },
   { name: 'opt_print_mavlink_rid', flag: OPTIONS.printMavlinkRid, label: 'Print MAVLink RID messages', description: 'Log the outgoing MAVLink Remote ID messages to the console.' },
   { name: 'opt_demo_mode', flag: OPTIONS.demoMode, label: 'Demo mode (simulated GPS patrol)', description: 'Transmit a simulated GPS position for bench testing.' },
   { name: 'opt_kalman', flag: OPTIONS.kalman, label: 'Kalman filter (GPS smoothing)', description: 'Fuse GPS and barometer for a smoother position estimate.' },
-  { name: 'opt_ed25519_auth', flag: OPTIONS.ed25519Auth, label: 'Ed25519 auth on transmitted IDs', description: 'Authenticate the transmitted identity with an ed25519 signature.' },
   { name: 'opt_mavlink_arm_gate', flag: OPTIONS.mavlinkArmGate, label: 'MAVLink arm status gate', description: 'Block Remote ID transmission while the flight controller disarms.' },
-  { name: 'opt_mavlink_op_loc', flag: OPTIONS.mavlinkOpLoc, label: 'MAVLink operator location loop', description: 'Inject the operator location from MAVLink into the Remote ID stream.' },
-  { name: 'opt_identity_gate', flag: OPTIONS.identityGate, label: 'Identity ready gate', description: 'Refuse to transmit while the identity fields are incomplete.' }
+  { name: 'opt_mavlink_op_loc', flag: OPTIONS.mavlinkOpLoc, label: 'MAVLink operator location loop', description: 'Inject the operator location from MAVLink into the Remote ID stream.' }
 ] as const
+
+const loadedOptions = ref(0)
 
 const numField = (name: keyof typeof DEFAULTS, label: string, description?: string) => ({
   name, label, type: 'number' as const, value: DEFAULTS[name] as number, description
@@ -46,30 +48,16 @@ const sections = computed<ConfigSection[]>(() => [{
     { name: 'uart_port', label: 'UART port', type: 'select', value: String(DEFAULTS.uart_port), options: uartOptions },
     numField('tx_pin', 'TX pin', 'UART TX wired to the flight controller RX. -1 disables this input.'),
     numField('rx_pin', 'RX pin', 'UART RX wired to the flight controller TX. -1 disables this input.'),
-    { name: 'mavlink_usb_enable', label: 'MAVLink over USB', type: 'toggle', value: false, description: 'ESP32-S3/C6 only: use the USB CDC port as a MAVLink input.' },
-    { name: 'target_fcs', label: 'Compatible flight controllers', type: 'chips', options: [
-      { label: 'Betaflight', value: '' }, { label: 'ArduPilot', value: '' }, { label: 'INAV', value: '' }
-    ] }
+    { name: 'mavlink_usb_enable', label: 'MAVLink over USB', type: 'toggle', value: false, description: 'ESP32-S3/C6 only: use the USB CDC port as a MAVLink input.' }
   ]
 }, {
-  title: 'Flight controller options',
-  description: 'MAVLink filtering and startup behaviour.',
+  title: 'MAVLink options',
+  description: 'MAVLink identity and operator-location handling.',
   fields: [
     { name: 'mavlink_sysid', label: 'MAVLink SysID', type: 'number', value: 0, stepper: true, description: sysidDescription.value },
-    { name: 'bcast_powerup', label: 'Broadcast without GPS', type: 'toggle', value: false, description: 'Send a Basic ID as soon as the device boots, even without a GPS fix.' },
-    ...OPTION_TOGGLES.filter(option => ['opt_mavlink_arm_gate', 'opt_mavlink_op_loc', 'opt_print_mavlink_rid'].includes(option.name))
+    ...OPTION_TOGGLES.filter(option => ['opt_mavlink_arm_gate', 'opt_mavlink_op_loc'].includes(option.name))
       .map(option => ({ name: option.name, label: option.label, type: 'toggle' as const, value: false, description: option.description }))
   ]
-}, {
-  title: 'Identity & broadcast options',
-  description: 'Control how device identity is stored, signed and checked before transmission.',
-  fields: OPTION_TOGGLES.filter(option => ['opt_no_save_basic_id', 'opt_ed25519_auth', 'opt_identity_gate'].includes(option.name))
-    .map(option => ({ name: option.name, label: option.label, type: 'toggle' as const, value: false, description: option.description }))
-}, {
-  title: 'GPS & test options',
-  description: 'Optional GPS processing and bench-test behaviour.',
-  fields: OPTION_TOGGLES.filter(option => ['opt_force_arm', 'opt_demo_mode', 'opt_kalman'].includes(option.name))
-    .map(option => ({ name: option.name, label: option.label, type: 'toggle' as const, value: false, description: option.description }))
 }, {
   title: 'DroneCAN',
   description: 'Optional CAN bus link to a DroneCAN-enabled flight controller.',
@@ -77,6 +65,14 @@ const sections = computed<ConfigSection[]>(() => [{
     numField('dronecan_rx_gpio', 'DroneCAN RX pin'),
     numField('dronecan_tx_gpio', 'DroneCAN TX pin'),
     { name: 'dronecan_bitrate', label: 'CAN bitrate', type: 'select', value: String(DEFAULTS.dronecan_bitrate), options: canOptions }
+  ]
+}, {
+  title: 'Configuration access point',
+  description: 'WiFi access point served by the ESP32 for the app and the REST API.',
+  fields: [
+    { name: 'wifi_ssid', label: 'AP SSID', type: 'text', value: DEFAULTS.wifi_ssid, maxlength: 32, description: 'Network name broadcast by the ESP32, 1-32 characters.' },
+    { name: 'wifi_password', label: 'AP password', type: 'password', value: '', maxlength: 32, description: 'Leave empty for an open network, or use 8-32 characters.' },
+    { name: 'webserver_en', label: 'Web server', type: 'toggle', value: false, description: 'Serve the configuration API over WiFi. Disable only if you use serial configuration.' }
   ]
 }, {
   title: 'Status LEDs',
@@ -93,6 +89,11 @@ const sections = computed<ConfigSection[]>(() => [{
     numField('ota_trigger_gpio', 'OTA trigger pin', 'Hold this pin at boot to enter firmware update mode.'),
     numField('start_delay_ms', 'Startup delay (ms)', 'Delay before the ESP starts broadcasting after boot.')
   ]
+}, {
+  title: 'Advanced & test options',
+  description: 'Diagnostics and bench-test behaviour. Leave these off for real flights.',
+  fields: OPTION_TOGGLES.filter(option => ['opt_print_mavlink_rid', 'opt_force_arm', 'opt_demo_mode', 'opt_kalman'].includes(option.name))
+    .map(option => ({ name: option.name, label: option.label, type: 'toggle' as const, value: false, description: option.description }))
 }])
 
 const numberKeys = [
@@ -102,12 +103,14 @@ const numberKeys = [
 ] as (keyof typeof DEFAULTS)[]
 
 const mapPayload = (state: Record<string, unknown>): Record<string, unknown> => {
-  let options = 0
+  let options = loadedOptions.value
   for (const option of OPTION_TOGGLES) options = setFlag(options, option.flag, !!state[option.name])
   const out: Record<string, unknown> = {
     mavlink_usb_enable: state.mavlink_usb_enable ? 1 : 0,
     protocol: PROTOCOL_TO_NUM[String(state.protocol ?? 'auto')] ?? 255,
-    bcast_powerup: state.bcast_powerup ? 1 : 0,
+    wifi_ssid: String(state.wifi_ssid ?? DEFAULTS.wifi_ssid),
+    wifi_password: String(state.wifi_password ?? ''),
+    webserver_en: state.webserver_en ? 1 : 0,
     options
   }
   for (const key of numberKeys) out[key] = Number(state[key] ?? DEFAULTS[key])
@@ -117,10 +120,13 @@ const mapPayload = (state: Record<string, unknown>): Record<string, unknown> => 
 const applyLoaded = (cfg: Record<string, unknown>, set: (key: string, value: unknown) => void) => {
   for (const key of numberKeys) set(key, Number(cfg[key] ?? DEFAULTS[key]))
   set('mavlink_usb_enable', Number(cfg.mavlink_usb_enable ?? 0) !== 0)
+  set('wifi_ssid', String(cfg.wifi_ssid ?? DEFAULTS.wifi_ssid))
+  set('wifi_password', String(cfg.wifi_password ?? ''))
+  set('webserver_en', Number(cfg.webserver_en ?? 0) !== 0)
   const num = Number(cfg.protocol ?? 255)
   set('protocol', NUM_TO_PROTOCOL[num] ?? 'auto')
-  set('bcast_powerup', Number(cfg.bcast_powerup ?? 0) !== 0)
   const options = Number(cfg.options ?? 0)
+  loadedOptions.value = options
   for (const option of OPTION_TOGGLES) set(option.name, hasFlag(options, option.flag))
 }
 

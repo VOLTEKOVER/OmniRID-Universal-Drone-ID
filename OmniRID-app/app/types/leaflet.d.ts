@@ -7,6 +7,11 @@
 
 export interface LeafletLatLng { lat: number, lng: number }
 
+export interface LeafletMouseEvent {
+  latlng: LeafletLatLng
+  originalEvent?: MouseEvent
+}
+
 export type LeafletLatLngExpression = LeafletLatLng | [number, number]
 
 export type LeafletIcon = object
@@ -56,6 +61,7 @@ export interface LeafletMap {
   setView(center: LeafletLatLngExpression, zoom?: number, options?: Record<string, unknown>): LeafletMap
   panTo(center: LeafletLatLngExpression, options?: Record<string, unknown>): LeafletMap
   getZoom(): number
+  setZoom(zoom: number, options?: Record<string, unknown>): LeafletMap
   fitBounds(
     bounds: LeafletLatLngBounds | LeafletLatLngExpression[],
     options?: Record<string, unknown>
@@ -75,16 +81,10 @@ export interface LeafletMap {
 export interface LeafletControlFactory {
   zoom(options?: Record<string, unknown>): LeafletControl
   scale(options?: Record<string, unknown>): LeafletControl
-  polylineMeasure?(options?: Record<string, unknown>): LeafletControl
-}
-
-export interface LeafletMeasureControlConstructor {
-  new (options?: Record<string, unknown>): LeafletControl
 }
 
 export interface LeafletStatic {
   control?: LeafletControlFactory
-  MeasureControl?: LeafletMeasureControlConstructor
   markerClusterGroup?: (options?: Record<string, unknown>) => LeafletMarkerCluster
   geoJSON?: (geojson: unknown, options?: Record<string, unknown>) => LeafletGeoJSONLayer
   map(element: HTMLElement, options?: Record<string, unknown>): LeafletMap

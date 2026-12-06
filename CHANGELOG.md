@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026‑12‑06] – "v0.4 release"
+- **PWA**: Bumped `appVersion` to "v0.4".
+- **Dashboard**: Added interactive 3D terrain mapping with selectable basemaps, buildings, vegetation, route planning, weather, airspace and map overlays; added flight-log tools and improved responsive tool panels.
+- **Configuration**: Expanded Remote ID system-message configuration and refined the ESP configuration and security flows.
+- **Firmware**: Bumped `FW_VERSION` to "v0.4"; persisted and exposed system-message classification and operating-area settings, and retained them when using MAVLink identity data.
+
 ## [2026‑11‑01] – "v0.3 release"
 - **Firmware**: Bumped `FW_VERSION` to "v0.3".
 - **PWA**: Bumped `appVersion` to "v0.3".

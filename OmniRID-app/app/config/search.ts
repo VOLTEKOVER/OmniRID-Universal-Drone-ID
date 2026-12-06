@@ -6,16 +6,20 @@ import {
   BAUD_RATES,
   CAN_BITRATES,
   CHIPS,
+  CLASSIFICATION_TYPES,
   ID_TYPES,
   LOCK_LEVELS,
   OPTIONS,
   PROTOCOLS,
   REGIONS,
+  SELF_ID_DESC_TYPES,
   TX_MODES,
+  UA_CATEGORIES,
+  UA_CLASSES,
   UA_TYPES
 } from './device'
 
-export type SearchAction = 'open-settings'
+export type SearchAction = 'open-settings' | 'open-checklist' | 'open-connection' | 'open-notifications'
 
 export interface SearchEntry {
   label: string
@@ -279,6 +283,73 @@ async function buildAutoIndex(): Promise<AutoSearchIndex> {
   return { fields, actions, pageKeywords }
 }
 
+// --- Header actions (not tied to a page file, so indexed by hand) -----------
+
+let quickActionCache: SearchEntry[] | null = null
+
+export function quickActionEntries(): SearchEntry[] {
+  if (quickActionCache) return quickActionCache
+  quickActionCache = [
+    {
+      label: 'Mission readiness checklist',
+      icon: 'i-lucide-list-checks',
+      suffix: 'Action',
+      description: 'Check the saved configuration against the selected region before flight.',
+      keywords: 'checklist mission readiness preflight verify region gps operator broadcast todo',
+      action: 'open-checklist'
+    },
+    {
+      label: 'Connection settings',
+      icon: 'i-lucide-wifi',
+      suffix: 'Action',
+      description: 'Set the ESP IP address or choose a virtual connection.',
+      keywords: 'connection wifi usb ip address esp access point serial port',
+      action: 'open-connection'
+    },
+    {
+      label: 'Notifications',
+      icon: 'i-lucide-bell',
+      suffix: 'Action',
+      description: 'Open connection, firmware and validation notifications.',
+      keywords: 'notifications alerts warnings errors log messages',
+      action: 'open-notifications'
+    },
+    {
+      label: 'App settings',
+      icon: 'i-lucide-settings-2',
+      suffix: 'Action',
+      description: 'Interface scale, virtual connection, map city and defaults.',
+      keywords: 'settings preferences app options interface scale city reset',
+      action: 'open-settings'
+    },
+    {
+      label: 'Firmware update & flashing',
+      to: '/firmware',
+      icon: 'i-lucide-download',
+      suffix: 'Firmware',
+      description: 'Flash over USB/WebSerial, upload a verified OTA image or recover a device.',
+      keywords: 'firmware update flash ota usb webserial upload recovery binary'
+    },
+    {
+      label: 'Open the map',
+      to: '/dashboard',
+      icon: 'i-lucide-map',
+      suffix: 'Dashboard',
+      description: 'Live telemetry, nearby drones, UAS zones and airspace.',
+      keywords: 'map dashboard live telemetry nearby drones uas zones airspace location'
+    },
+    {
+      label: 'Open flight logs',
+      to: '/flight-logs',
+      icon: 'i-lucide-chart-line',
+      suffix: 'Flight Logs',
+      description: 'Review Mission Planner .tlog, .bin and .log recordings: statistics, charts, track and events.',
+      keywords: 'flight logs mission planner tlog bin dataflash telemetry statistics charts track events review analysis'
+    }
+  ]
+  return quickActionCache
+}
+
 // --- Reference entries (derived from exported constants) ---------------------
 
 let referenceCache: SearchEntry[] | null = null
@@ -317,6 +388,46 @@ export function referenceEntries(): SearchEntry[] {
       keywords: `ua type category aircraft ${type.label}`
     })
   }
+  for (const uaClass of UA_CLASSES) {
+    out.push({
+      label: uaClass.label,
+      to: '/tx/identity',
+      icon: 'i-lucide-badge-check',
+      suffix: 'UA class',
+      description: 'EASA class mark (C0-C6) reported in the EU System message',
+      keywords: `ua class easa class mark c0 c1 c2 c3 c4 c5 c6 ${uaClass.label}`
+    })
+  }
+  for (const category of UA_CATEGORIES) {
+    out.push({
+      label: category.label,
+      to: '/tx/identity',
+      icon: 'i-lucide-layers',
+      suffix: 'UA category',
+      description: 'EASA operating category (open, specific, certified)',
+      keywords: `ua category easa open specific certified undeclared ${category.label}`
+    })
+  }
+  for (const type of SELF_ID_DESC_TYPES) {
+    out.push({
+      label: type.label,
+      to: '/tx/identity',
+      icon: 'i-lucide-message-square-text',
+      suffix: 'Self-ID type',
+      description: 'Meaning of the Self-ID text broadcast by the device',
+      keywords: `self id description text emergency extended status ${type.label}`
+    })
+  }
+  for (const type of CLASSIFICATION_TYPES) {
+    out.push({
+      label: type.label,
+      to: '/tx/identity',
+      icon: 'i-lucide-globe',
+      suffix: 'Classification',
+      description: 'Remote ID classification region',
+      keywords: `classification region eu easa undeclared ${type.label}`
+    })
+  }
   for (const level of LOCK_LEVELS) {
     out.push({
       label: level.label,
@@ -353,10 +464,15 @@ export function referenceEntries(): SearchEntry[] {
       keywords: `chip board target variant ${id} ${features}`
     })
   }
+  const optionPages: Record<string, string> = {
+    noSaveBasicId: '/tx/identity',
+    identityGate: '/tx/identity',
+    ed25519Auth: '/tx/security'
+  }
   for (const option of Object.keys(OPTIONS)) {
     out.push({
       label: humanize(option),
-      to: '/tx/security',
+      to: optionPages[option] ?? '/tx/hardware',
       icon: 'i-lucide-toggle-right',
       suffix: 'Firmware option',
       keywords: `option flag ${option} ${humanize(option)}`
