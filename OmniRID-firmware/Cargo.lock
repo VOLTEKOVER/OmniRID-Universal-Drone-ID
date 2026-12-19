@@ -316,9 +316,9 @@ dependencies = [
 
 [[package]]
 name = "remoteid"
-version = "0.3.2"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "265f4316fa34247037d01a935a715e49397cbd3a2312dedc2e03e4ba31026d8b"
+checksum = "e0dd084e60ddaef128396690505d35a1762306e44e8a8dbd40f9f40e2e3af27c"
 
 [[package]]
 name = "rid-app"
