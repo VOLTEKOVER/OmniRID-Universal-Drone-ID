@@ -1268,9 +1268,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remoteid"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ace3b39cb3084118745a149b6e3ccdf15ab920da4f80ebf3cc459880fe76342b"
+checksum = "497337b998aa69bb8f94183c4676b3877e83696496f8beafeba624c9abb561c9"
 
 [[package]]
 name = "remove_dir_all"
