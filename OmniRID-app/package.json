@@ -36,11 +36,5 @@
     "typescript": "^6.0.3",
     "vue-tsc": "^3.4.4"
   },
-    "packageManager": "pnpm@12.4.1",
-    "pnpm": {
-      "overrides": {
-        "semver@6": "6.3.2",
-        "minimatch@11": "11.0.10"
-      }
-    }
-  }
+  "packageManager": "pnpm@12.30.1"
+}
