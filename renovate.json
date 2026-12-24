@@ -1,6 +1,49 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "$schema": "https://renovatebot.com",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    ":automergeRequireAllStatusChecks"
+  ],
+  "baseBranches": ["omnirid-webapp-pwa"],
+  "timezone": "Europe/Rome",
+  "schedule": ["before 6am on Monday"],
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"],
+    "automerge": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on Monday"],
+    "automerge": true
+  },
+  "packageRules": [
+    {
+      "description": "OmniRID-app (pnpm): raggruppa tutto in una PR settimanale",
+      "matchFileNames": ["OmniRID-app/**"],
+      "groupName": "OmniRID-app dependencies"
+    },
+    {
+      "description": "OmniRID-firmware (Rust): raggruppa i crate standard",
+      "matchFileNames": ["OmniRID-firmware/**"],
+      "excludePackageNames": ["/^esp-idf-/", "/^embedded-/", "/^esp-/"],
+      "groupName": "OmniRID-firmware dependencies"
+    },
+    {
+      "description": "SDK ESP32 / Embedded: PR separate per isolare eventuali errori di compilazione",
+      "matchFileNames": ["OmniRID-firmware/**"],
+      "matchPackageNames": ["/^esp-idf-/", "/^embedded-/", "/^esp-/"],
+      "groupName": null
+    },
+    {
+      "description": "GitHub Actions: aggiorna tutte le azioni in blocco",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    }
   ]
 }
