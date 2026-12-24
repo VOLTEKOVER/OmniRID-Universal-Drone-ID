@@ -28,7 +28,7 @@
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "eslint": "^10.17.0",
     "eslint-plugin-better-tailwindcss": "^4.12.0",
     "javascript-obfuscator": "^5.12.1",

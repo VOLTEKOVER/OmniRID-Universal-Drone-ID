@@ -14,12 +14,12 @@ overrides:
   'esbuild@>=0.27.3 <0.28.1': ^0.28.1
   '@rollup/plugin-node-resolve>deepmerge': '-'
   eslint-plugin-import-x: ^4.18.0
-  'minimatch@>=7.0.0 <11.0.10': 11.0.10
+  'minimatch@>=7.0.0 <11.0.10': 11.0.22
   'zod@>=4.0.0 <4.6.6': ^4.6.7
-  tar: 8.0.2
-  'minimatch@11.0.4': 11.0.10
-  'minimatch@11.0.5': 11.0.10
-  'minimatch@11.0.6': 11.0.10
+  tar: 8.1.12
+  'minimatch@11.0.4': 11.0.22
+  'minimatch@11.0.5': 11.0.22
+  'minimatch@11.0.6': 11.0.22
   'semver@6': 6.3.2
   'semver@7': 7.8.6
 
