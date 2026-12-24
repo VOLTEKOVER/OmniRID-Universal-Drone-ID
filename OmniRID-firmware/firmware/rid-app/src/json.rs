@@ -8,7 +8,7 @@
 use alloc::format;
 use alloc::string::String;
 use rid_interface::{Protocol, Region, MAX_KEY_LEN, MAX_STR_LEN, NUM_KEYS};
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
 use crate::config::{cstr, BspConfig, AUTH_KEY_MAX_LEN};
 
@@ -383,12 +383,14 @@ pub fn config_to_json(c: &BspConfig) -> String {
 
 /// A JSON number pre-formatted with `%.1f`, matching the C `snprintf` output.
 pub(crate) fn num1(v: f64) -> Value {
-    Value::Number(Number::from_string_unchecked(format!("{:.1}", v)))
+    let n = format!("{:.1}", v);
+    Value::Number(serde_json::from_str(&n).expect("formatted JSON number"))
 }
 
 /// A JSON number pre-formatted with `%.6f`, matching the C `snprintf` output.
 pub(crate) fn num6(v: f64) -> Value {
-    Value::Number(Number::from_string_unchecked(format!("{:.6}", v)))
+    let n = format!("{:.6}", v);
+    Value::Number(serde_json::from_str(&n).expect("formatted JSON number"))
 }
 
 #[cfg(test)]
