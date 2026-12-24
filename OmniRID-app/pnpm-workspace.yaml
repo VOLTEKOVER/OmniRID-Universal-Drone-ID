@@ -19,7 +19,7 @@ overrides:
   tar: 8.0.2
   'minimatch@11.0.4': 11.0.8
   'minimatch@11.0.5': 11.0.8
-  'minimatch@11.0.6': 11.0.8
+  'minimatch@11.0.6': 11.0.10
 
 patchedDependencies:
   '@rollup/plugin-node-resolve@16.0.3': patches/@rollup__plugin-node-resolve@16.0.3.patch
