@@ -6,7 +6,9 @@
     ":semanticCommits",
     ":automergeRequireAllStatusChecks"
   ],
-  "baseBranches": ["omnirid-webapp-pwa"],
+  "baseBranchPatterns": [
+    "omnirid-webapp-pwa"
+  ],
   "minimumReleaseAge": "1 day",
   "timezone": "Europe/Rome",
   "schedule": ["before 6am on Monday"],
@@ -32,8 +34,12 @@
     {
       "description": "OmniRID-firmware (Rust): raggruppa i crate standard",
       "matchFileNames": ["OmniRID-firmware/**"],
-      "excludePackageNames": ["/^esp-idf-/", "/^embedded-/", "/^esp-/"],
-      "groupName": "OmniRID-firmware dependencies"
+      "groupName": "OmniRID-firmware dependencies",
+      "matchPackageNames": [
+        "!/^esp-idf-/",
+        "!/^embedded-/",
+        "!/^esp-/"
+      ]
     },
     {
       "description": "SDK ESP32 / Embedded: PR separate per isolare eventuali errori di compilazione",
