@@ -28,7 +28,7 @@ const sections = computed<ConfigSection[]>(() => [{
   title: 'Operating region',
   description: 'Select the nation; the firmware picks the matching Remote ID standard.',
   fields: [
-    { name: 'region_select', label: 'Region', type: 'select', value: 'auto', options: regionFieldOptions, description: 'Auto-detect defaults to Europe (EASA/EEA).' }
+    { name: 'region', label: 'Region', type: 'select', value: 'auto', options: regionFieldOptions, description: 'Auto-detect defaults to Europe (EASA/EEA).' }
   ]
 }, {
   title: 'Transmission schedule',
@@ -49,7 +49,7 @@ const mapPayload = (state: Record<string, unknown>): Record<string, unknown> => 
   for (const t of MODE_TOGGLES) tx_modes = setFlag(tx_modes, t.flag, !!state[t.name])
   const num = (key: keyof typeof DEFAULTS) => Number(state[key] ?? DEFAULTS[key])
   return {
-    region: normalizeRegion(state.region_select),
+    region: normalizeRegion(state.region),
     tx_modes,
     bcast_powerup: state.bcast_powerup ? 1 : 0,
     wifi_channel: num('wifi_channel'),
@@ -64,7 +64,7 @@ const mapPayload = (state: Record<string, unknown>): Record<string, unknown> => 
 }
 
 const applyLoaded = (cfg: Record<string, unknown>, set: (key: string, value: unknown) => void) => {
-  set('region_select', normalizeRegion(cfg.region))
+  set('region', normalizeRegion(cfg.region))
   const tx = Number(cfg.tx_modes ?? DEFAULTS.tx_modes)
   for (const t of MODE_TOGGLES) set(t.name, hasFlag(tx, t.flag))
   set('bcast_powerup', Number(cfg.bcast_powerup ?? 0) !== 0)

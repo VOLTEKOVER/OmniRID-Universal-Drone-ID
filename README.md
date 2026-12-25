@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/actions/workflows/esp32-build.yml"><img src="https://img.shields.io/github/actions/workflow/status/VOLTEKOVER/OmniRID-Universal-Drone-ID/esp32-build.yml?logo=github&label=build" alt="Firmware build"></a>
   <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/releases"><img src="https://img.shields.io/github/v/release/VOLTEKOVER/OmniRID-Universal-Drone-ID?include_prereleases&logo=github&label=release" alt="Latest release"></a>
-  <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/main/LICENSE"><img src="https://img.shields.io/github/license/VOLTEKOVER/OmniRID-Universal-Drone-ID?color=blue" alt="License"></a>
+  <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/omnirid-webapp-pwa/LICENSE"><img src="https://img.shields.io/github/license/VOLTEKOVER/OmniRID-Universal-Drone-ID?color=blue" alt="License"></a>
 </p>
 
 # Universal Remote ID
@@ -14,13 +14,20 @@
 
 The firmware is written in Rust. The web app helps configure the device, monitor its status, and check settings.
 
-## Based on:
+## Based on / credits
 | Project                      | Version | License    | Repository                                                    |
 | ---------------------------- | ------- | ---------- | ------------------------------------------------------------- |
 | OpenDroneID Core C           | v2.0    | Apache-2.0 | [link](https://github.com/opendroneid/opendroneid-core-c)     |
 | remoteid (Mattbusel)         | v0.3.2  | MIT        | [link](https://github.com/Mattbusel/remoteid)                 |
-| ArduRemoteID                 | v1.14   | GPL-2.0    | [link](https://github.com/ArduPilot/ArduRemoteID)             |
 | ESP Remote ID (peinser)      | v2.0.0  | Apache-2.0 | [link](https://github.com/peinser/esp-remoteid)               |
+
+**License boundary:** OmniRID itself is licensed under
+[**GNU AGPL-3.0**](LICENSE). [ArduRemoteID](https://github.com/ArduPilot/ArduRemoteID)
+(v1.14, **GPL-2.0**) is listed only as **functional inspiration** — no ArduPilot /
+ArduRemoteID source code is copied or incorporated, OmniRID is not affiliated with or
+endorsed by ArduPilot, and ArduRemoteID's GPL-2.0 copyleft terms therefore do **not**
+apply to this codebase. Vendored third-party components keep their own licenses
+(e.g. Intel's Open Drone ID C encoder: Apache-2.0).
 
 ## Screenshots
 
@@ -36,7 +43,7 @@ The firmware is written in Rust. The web app helps configure the device, monitor
 
 - **Inputs:** MAVLink, MSP, NMEA, and DroneCAN.
 - **Broadcast:** ASTM Remote ID over Wi-Fi Beacon, Wi-Fi NAN, and chip-dependent Bluetooth modes.
-- **Supported boards:** ESP32, ESP32-S3, and ESP32-C6, with hardware-specific capabilities.
+- **Supported boards:** ESP32, ESP32-S3, and ESP32-C6, with hardware-specific capabilities — see the [compatibility matrix](docs/COMPATIBILITY.md).
 - **Companion app:** device configuration, live dashboard, readiness checklist, and firmware tools.
 - **Bench testing:** demo mode can simulate a GPS patrol without a flight controller.
 
@@ -54,6 +61,7 @@ The complete installation, configuration, troubleshooting, and protocol referenc
 - [Web app](OmniRID-app/)
 - [Firmware](OmniRID-firmware/)
 - [Guide content](OmniRID-app/app/config/guide.ts)
+- [Compatibility matrix](docs/COMPATIBILITY.md)
 - [Issues and discussions](https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/issues)
 
 For app development:

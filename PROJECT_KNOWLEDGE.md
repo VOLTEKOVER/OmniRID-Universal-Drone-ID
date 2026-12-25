@@ -499,16 +499,15 @@ There is no automatic drift check yet: this is a known technical debt.
 - Bundle obfuscation does not protect the client: no secret must end up in the
   app.
 
-### Documentation to reconcile
+### Documentation status
 
-- `README.md` uses badges/links to `main` and `LICENSE` on `main`, while the
-  default branch is `omnirid-webapp-pwa`.
-- `SECURITY.md` still contains the sentence “OTA is not implemented” in the
-  checklist, while further down it describes OTA as implemented.
-- `TASKS.md` has duplicate sections and a partially outdated hardware matrix
-  (e.g. BLE C6, DroneCAN).
-- `guide.ts` may contain OTA/limitations sections that are not aligned with the
-  actual state.
+- `README.md` badges/links now point to `omnirid-webapp-pwa`; the AGPL-3.0
+  license boundary vs. the GPL-2.0 ArduRemoteID reference is stated explicitly.
+- `SECURITY.md`, `OmniRID-app/app/config/guide.ts` and `docs/COMPATIBILITY.md`
+  are aligned with the implemented `POST /ota` endpoint (factory + single
+  `ota_0`, SHA-256 mandatory, Ed25519 at lock 1, rejected at lock 2, PWA UI pending).
+- `docs/COMPATIBILITY.md` is the single source of truth for the per-chip matrix;
+  `TASKS.md` §4 now points to it.
 - The test count in the README (307) does not match the current `#[test]`
   attributes (~327): use the CI result as the reference.
 

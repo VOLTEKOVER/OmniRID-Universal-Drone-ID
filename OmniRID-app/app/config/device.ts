@@ -147,7 +147,7 @@ export const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 92
 export const CAN_BITRATES = [125000, 250000, 500000, 1000000] as const
 export const LOCK_LEVELS = [
   { value: 0, label: '0 - Normal' },
-  { value: 1, label: '1 - Locked (signed commands only)' },
+  { value: 1, label: '1 - Locked (app session or signed commands)' },
   { value: 2, label: '2 - eFuse permanent (IRREVERSIBLE)' }
 ] as const
 
@@ -172,6 +172,9 @@ export const LIMITS = {
   gpioGeneric: [-1, 48]
 } as const
 
+// Mirrors `BspConfig::default()` in `OmniRID-firmware/firmware/rid-app/src/config.rs`.
+// String identity fields are empty here because the firmware replaces its
+// placeholders with MAC-derived values on first boot.
 export const DEFAULTS: DeviceConfig = {
   region: 'auto',
   protocol: 255,
@@ -180,15 +183,15 @@ export const DEFAULTS: DeviceConfig = {
   area_count: 0, area_radius: 0, area_ceiling: 0, area_floor: 0,
   operator_lat: 0, operator_lon: 0, operator_alt: 0,
   uas_id_2: '', id_type_2: 0, ua_type_2: 0,
-  tx_modes: 0,
+  tx_modes: 1,
   wifi_channel: 6, wifi_power_dbm: 20, wifi_bcn_rate_hz: 1, wifi_nan_rate_hz: 0,
   ble4_rate_hz: 1, ble4_power_dbm: 18, ble5_rate_hz: 1, ble5_power_dbm: 18,
-  wifi_ssid: 'ESP-RID', wifi_password: '', webserver_en: 0,
-  baud_rate: 57600, mavlink_sysid: 0, bcast_powerup: 0,
+  wifi_ssid: 'ESP-RID', wifi_password: '', webserver_en: 1,
+  baud_rate: 57600, mavlink_sysid: 0, bcast_powerup: 1,
   led_r_gpio: -1, led_g_gpio: -1, led_b_gpio: -1,
-  uart_port: 2, tx_pin: 17, rx_pin: 16,
-  dronecan_rx_gpio: -1, dronecan_tx_gpio: -1, dronecan_bitrate: 500000,
-  ota_trigger_gpio: -1, mavlink_usb_enable: 0, start_delay_ms: 0,
+  uart_port: 1, tx_pin: 17, rx_pin: 18,
+  dronecan_rx_gpio: -1, dronecan_tx_gpio: -1, dronecan_bitrate: 1000000,
+  ota_trigger_gpio: -1, mavlink_usb_enable: 0, start_delay_ms: 10000,
   lock_level: 0, options: 0,
   auth_private_key: '',
   public_key_1: '', public_key_2: '', public_key_3: '', public_key_4: '', public_key_5: ''
@@ -488,7 +491,7 @@ export function validateConfig(c: DeviceConfig, ctx: ValidationContext = {}): Is
     if (m) err(`public_key_${i}`, 'system', m)
   })
   if (c.lock_level >= 1 && !publicKeys(c).some(k => k.trim()))
-    err('lock_level', 'system', `Lock level ${c.lock_level} requires at least one public key, otherwise the device becomes unreachable.`)
+    err('lock_level', 'system', `Lock level ${c.lock_level} requires at least one public key so Ed25519 signatures remain available as a fallback.`)
   if (![0, 1, 2].includes(c.lock_level)) err('lock_level', 'system', 'Invalid lock level.')
   if (hasFlag(c.options, OPTIONS.demoMode)) warn('options', 'hardware', 'Demo mode active: transmits a simulated GPS position.')
   if (hasFlag(c.options, OPTIONS.forceArm)) warn('options', 'hardware', 'Force ARM OK active: test option, not for real flights.')

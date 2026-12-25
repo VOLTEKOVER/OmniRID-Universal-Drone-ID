@@ -71,8 +71,8 @@ const sections = computed<ConfigSection[]>(() => [{
   description: 'WiFi access point served by the ESP32 for the app and the REST API.',
   fields: [
     { name: 'wifi_ssid', label: 'AP SSID', type: 'text', value: DEFAULTS.wifi_ssid, maxlength: 32, description: 'Network name broadcast by the ESP32, 1-32 characters.' },
-    { name: 'wifi_password', label: 'AP password', type: 'password', value: '', maxlength: 32, description: 'Leave empty for an open network, or use 8-32 characters.' },
-    { name: 'webserver_en', label: 'Web server', type: 'toggle', value: false, description: 'Serve the configuration API over WiFi. Disable only if you use serial configuration.' }
+    { name: 'wifi_password', label: 'AP password', type: 'password', value: '', maxlength: 32, description: 'Leave empty for an open network, or use 8-32 characters for WPA2-PSK.' },
+    { name: 'webserver_en', label: 'Web server', type: 'toggle', value: DEFAULTS.webserver_en === 1, description: 'Serve the configuration API over WiFi. Disable only if you use serial configuration.' }
   ]
 }, {
   title: 'Status LEDs',
@@ -86,7 +86,7 @@ const sections = computed<ConfigSection[]>(() => [{
   title: 'Boot & OTA',
   description: 'Safety and update behaviour.',
   fields: [
-    numField('ota_trigger_gpio', 'OTA trigger pin', 'Hold this pin at boot to enter firmware update mode.'),
+    numField('ota_trigger_gpio', 'OTA trigger pin', 'Optional boot-time indicator pin (informational only; OTA is triggered by POST /ota). -1 = disabled.'),
     numField('start_delay_ms', 'Startup delay (ms)', 'Delay before the ESP starts broadcasting after boot.')
   ]
 }, {
