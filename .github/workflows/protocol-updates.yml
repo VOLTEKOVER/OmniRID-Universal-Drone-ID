@@ -394,6 +394,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+
       - name: Ensure protocol-update label
         env:
           GH_TOKEN: ${{ github.token }}
@@ -413,9 +418,15 @@ jobs:
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36 omnirid-regwatch/1.0"
           # Pages that are not the real source must never become the baseline:
           # Cloudflare challenges and 404/403 error pages are updated every run.
-          INVALID_PAGE='Client Challenge|_fs-ch-|Just a moment|Attention Required|cf-chl-|Access denied|^404$|^ERROR:'
+          INVALID_PAGE='Client Challenge|_fs-ch-|Just a moment|Attention Required|cf-chl-|Access denied|couldn.t load|^404$|^ERROR:'
           is_invalid_page() {
             grep -Eqi "$INVALID_PAGE" "$1" || grep -Eqi '<title>[^<]*(404|not found|error)[^<]*</title>' "$1"
+          }
+          # Old baselines produced by the regex scraper can contain leaked
+          # markup/CSS/JS/JSON; refresh them silently instead of alerting.
+          POLLUTED_BASELINE='<meta|<link|-->|@media|display:|window\.|dataLayer|"[A-Za-z_]+":'
+          is_polluted_baseline() {
+            grep -Eqi "$POLLUTED_BASELINE" "$1"
           }
 
           for name in "${!URLS[@]}"; do
@@ -434,29 +445,34 @@ jobs:
               rm -f "$raw"
               continue
             fi
-            # Drop executable/style blocks before extracting text: analytics
-            # bundles and inline CSS otherwise generate false regulatory diffs.
-            perl -0777 -pe 's/<(script|style|noscript)\b[^>]*>.*?<\/\1\s*>//gis' "$raw" \
-              | sed 's/<[^>]*>//g' | tr -s '[:space:]' '\n' | grep -v '^$' > ".regwatch/${name}.new" || true
+            # Proper HTML parser: ignores <head>, <script>, <style>,
+            # <noscript>, <template>, comments, hidden elements and all
+            # attributes (JSON-LD / CSP / framework state), normalizing only
+            # visible text into one line per block.
+            if ! python3 .github/scripts/regwatch_extract.py "$raw" > ".regwatch/${name}.new"; then
+              echo "::warning::could not extract visible text for ${name} — skipping"
+              rm -f "$raw" ".regwatch/${name}.new"
+              continue
+            fi
             rm -f "$raw"
-            if [ ! -s ".regwatch/${name}.new" ]; then
-              echo "::warning::empty content for ${name} — skipping"
+            if [ ! -s ".regwatch/${name}.new" ] || is_invalid_page ".regwatch/${name}.new"; then
+              echo "::warning::empty or invalid content for ${name} — skipping"
               rm -f ".regwatch/${name}.new"
               continue
             fi
 
             BASELINE=".regwatch/${name}.txt"
-            # If the stored baseline is itself a challenge/error page, refresh
-            # it silently instead of reporting the whole page as a change.
-            if [ -f "$BASELINE" ] && ! is_invalid_page "$BASELINE"; then
-              ADDED=$(diff <(grep -v '^$' "$BASELINE") ".regwatch/${name}.new" | grep -c '^>' || true)
-              REMOVED=$(diff <(grep -v '^$' "$BASELINE") ".regwatch/${name}.new" | grep -c '^<' || true)
+            # If the stored baseline is a challenge/error page or polluted
+            # markup, refresh it silently instead of reporting a fake change.
+            if [ -f "$BASELINE" ] && ! is_invalid_page "$BASELINE" && ! is_polluted_baseline "$BASELINE"; then
+              ADDED=$(diff "$BASELINE" ".regwatch/${name}.new" | grep -c '^>' || true)
+              REMOVED=$(diff "$BASELINE" ".regwatch/${name}.new" | grep -c '^<' || true)
               if [ "${ADDED}" -gt 3 ] || [ "${REMOVED}" -gt 3 ]; then
                 DIFF=$(diff -u "$BASELINE" ".regwatch/${name}.new" | head -60 || true)
                 CHANGES="${CHANGES}\n### ${name}\n+${ADDED}/-${REMOVED} lines\n\`\`\`diff\n${DIFF}\n\`\`\`\n"
               fi
             elif [ -f "$BASELINE" ]; then
-              echo "::notice::${name} baseline is invalid; refreshing without an alert"
+              echo "::notice::${name} baseline is invalid or polluted; refreshing without an alert"
             fi
             mv ".regwatch/${name}.new" "$BASELINE"
           done
