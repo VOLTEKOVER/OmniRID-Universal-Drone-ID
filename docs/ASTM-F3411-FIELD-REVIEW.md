@@ -132,7 +132,7 @@ These are not missing fields, but discrepancies between UI/validation and the au
 
 - `OmniRID-app/app/config/device.ts` — types, defaults, validation, enum constants.
 - `OmniRID-app/app/config/storage.ts` — NVS key list (including the new keys).
-- `OmniRID-app/app/config/guide.ts` — REST parameter reference (51 parameters).
+- `OmniRID-app/app/config/guide.ts` — REST parameter reference (56 parameters).
 - `OmniRID-app/app/pages/tx/identity.vue` — Basic ID, Operator, Self-ID, EU classification and area.
 - `OmniRID-app/app/pages/tx/nation-standard-transmission.vue` — region and radio.
 - `OmniRID-app/app/pages/tx/hardware.vue` — FC, options, DroneCAN, LED, boot, access point.

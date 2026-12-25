@@ -315,7 +315,7 @@ espflash flash --chip esp32c6 target/riscv32imac-esp-espidf/debug/bsp-esp32`
       },
       {
         type: 'p',
-        html: 'CI runs host tests and the ESP32 cross-build matrix on every push (see <code>.github/workflows/esp32-build.yml</code>). Xtensa esp32/esp32s3 links are currently failing; ESP32-C6 is green.'
+        html: 'CI runs host tests and the ESP32 cross-build matrix (ESP32, ESP32-S3, ESP32-C6) on every push affecting the firmware (see <code>.github/workflows/esp32-build.yml</code>); see <a href="#guide-variants">section 9 → ESP32 Variants</a> and <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/omnirid-webapp-pwa/docs/COMPATIBILITY.md" target="_blank">docs/COMPATIBILITY.md</a> for the current support matrix.'
       },
       {
         type: 'p',
@@ -345,7 +345,7 @@ esptool.py --chip esp32c6 -p /dev/ttyACM0 -b 921600 \\
         type: 'ul',
         items: [
           '<b>FC mode (default):</b> Connect to a flight controller via UART for real GPS data.',
-          '<b>Demo mode (optional):</b> Enabled via the <b>Options</b> bit 3 (or the <code>demo</code> CLI command). Simulates a drone flying a circular patrol over Rome (Colosseum, ~300 m radius) at ~6 m/s, altitude 50±20 m. No flight controller needed. You can configure it and view live telemetry immediately (the app OTA upload UI is pending — flash via USB).'
+          '<b>Demo mode (optional):</b> Enabled via the <b>Options</b> bit 3 (or the <code>demo</code> CLI command). Simulates a drone flying a circular patrol over Rome (Colosseum, ~300 m radius) at ~6 m/s, altitude 50±20 m. No flight controller needed. You can configure it and view live telemetry immediately (the app OTA upload UI is pending — update via USB/WebSerial or <code>POST /ota</code>).'
         ]
       },
       {
@@ -429,63 +429,72 @@ esptool.py --chip esp32c6 -p /dev/ttyACM0 -b 921600 \\
       },
       {
         type: 'h',
-        text: 'Parameter Reference (51 Parameters)'
+        text: 'Parameter Reference (56 Parameters)'
+      },
+      {
+        type: 'p',
+        html: 'Every JSON key below matches the <code>DeviceConfig</code> schema and the <code>/api/config</code> payload; defaults match <code>BspConfig::default()</code> in the firmware.'
       },
       {
         type: 'table',
         cols: ['#', 'Parameter', 'JSON Key', 'Type', 'Range', 'Default', 'Description'],
         rows: [
-          ['1', 'UAS ID', '<code>uas_id</code>', 'string', '1-20 chars', `"ESP32-RID-001"`, 'Serial number (ANSI/CTA-2063: 4-char manufacturer code + length digit + serial) or CAA registration, max 20 ASCII characters. On first boot, placeholders are replaced with a MAC-derived ID. Example: <code>RID-12345678</code>'],
-          ['2', 'ID Type', '<code>id_type</code>', 'uint8', '1-4', '1', '1=Serial, 2=CAA, 3=UTM UUID, 4=Session ID'],
-          ['3', 'UA Type', '<code>ua_type</code>', 'uint8', '0-15', '1', '0=None, 1=Aeroplane, 2=Multirotor, 3=Gyroplane, 4=Hybrid, ... 15=Other'],
-          ['4', 'Operator ID', '<code>operator_id</code>', 'string', '1-20 chars', `"OP-UNKNOWN"`, 'Operator registration number. On first boot, placeholders are replaced with a MAC-derived ID (e.g., <code>OP-MARIO-12345</code>)'],
-          ['5', 'UAS ID 2', '<code>uas_id_2</code>', 'string', '0-20 chars', '""', 'Secondary Basic ID (optional)'],
-          ['6', 'ID Type 2', '<code>id_type_2</code>', 'uint8', '0-4', '0', '0=None, 1=Serial, 2=CAA, 3=UTM, 4=Session'],
-          ['7', 'UA Type 2', '<code>ua_type_2</code>', 'uint8', '0-15', '0', 'Secondary aircraft type'],
-          ['8', 'Tx Modes', '<code>tx_modes</code>', 'bitmask', '0-15', '1', 'Bitmask: 1=WiFi BCN, 2=WiFi NAN, 4=BLE4, 8=BLE5'],
-          ['9', 'WiFi Channel', '<code>wifi_channel</code>', 'uint8', '1-13', '6', '2.4 GHz channel for WiFi Beacon broadcasts'],
-          ['10', 'WiFi Power', '<code>wifi_power_dbm</code>', 'float', '2-20 dBm', '20', 'WiFi transmit power (dBm)'],
-          ['11', 'WiFi Beacon Rate', '<code>wifi_bcn_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'WiFi Beacon packets per second. 1 Hz = one packet per second'],
-          ['12', 'WiFi NAN Rate', '<code>wifi_nan_rate_hz</code>', 'float', '0-5 Hz', '0', 'WiFi NAN packets per second. 0 = disabled'],
-          ['13', 'BLE 4.0 Rate', '<code>ble4_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'BLE 4.0 advertising rate'],
-          ['14', 'BLE 4.0 Power', '<code>ble4_power_dbm</code>', 'float', '-27-18 dBm', '18', 'BLE 4.0 transmit power'],
-          ['15', 'BLE 5.0 Rate', '<code>ble5_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'BLE 5.0 Coded PHY advertising rate'],
-          ['16', 'BLE 5.0 Power', '<code>ble5_power_dbm</code>', 'float', '-27-18 dBm', '18', 'BLE 5.0 transmit power'],
-          ['17', 'WiFi SSID', '<code>wifi_ssid</code>', 'string', '1-32 chars', `"ESP-RID"`, 'Access point SSID for configuration'],
-          ['18', 'WiFi Password', '<code>wifi_password</code>', 'string', '0-32 chars', '""', 'AP password. Empty = open network'],
-          ['19', 'Web Server', '<code>webserver_en</code>', 'bool', '0/1', '1', 'Enable the web configuration server'],
-          ['20', 'Baud Rate', '<code>baud_rate</code>', 'uint32', '9600-921600', '57600', 'UART baud rate (must match FC)'],
-          ['21', 'MAVLink SysID', '<code>mavlink_sysid</code>', 'uint8', '0-254', '0', 'MAVLink system ID filter. 0 = auto-detect'],
-          ['22', 'Broadcast without GPS', '<code>bcast_powerup</code>', 'bool', '0/1', '1', 'When enabled, forces a Remote ID transmission on power‑up even if no GPS fix is present (the scheduler now runs transmissions unconditionally each tick).'],
-          ['23', 'Lock Level', '<code>lock_level</code>', 'int8', '0-2', '0', '0=Normal, 1=Signed cmds, 2=eFuse permanent'],
-          ['24', 'Options', '<code>options</code>', 'bitmask', '0-511', '0', 'Bit 0=Force ARM, 1=No save BasicID, 2=Print MAVLink RID, 3=Demo mode, 4=Kalman filter, 5=Ed25519 auth, 6=MAVLink arm status, 7=MAVLink op loc loop, 8=Identity ready gate'],
-          ['25', 'Public Keys', '<code>public_key_1-5</code>', 'string', '0-256 chars', '""', 'Up to 5 public keys (PEM or base64) for command authentication'],
-          ['26', 'Protocol', '<code>protocol</code>', 'uint8', '0-255', '255', '0=Unknown, 1=MAVLink, 2=MSP, 3=NMEA, 4=None, 255=Auto-detect'],
-          ['27', 'UART Port', '<code>uart_port</code>', 'uint8', '0-2', '1', 'UART peripheral number (0=UART0, 1=UART1, 2=UART2)'],
-          ['28', 'UART TX Pin', '<code>tx_pin</code>', 'int8', '-1 / GPIO', '17', 'UART TX GPIO pin'],
-          ['29', 'UART RX Pin', '<code>rx_pin</code>', 'int8', '-1 / GPIO', '18', 'UART RX GPIO pin for GPS/FC data'],
-          ['30', 'Operator Latitude', '<code>operator_lat</code>', 'double', '-90-90', '0.0', 'Operator position latitude (fallback)'],
-          ['31', 'Operator Longitude', '<code>operator_lon</code>', 'double', '-180-180', '0.0', 'Operator position longitude (fallback)'],
-          ['32', 'Operator Altitude', '<code>operator_alt</code>', 'float', 'any', '0.0', 'Operator position altitude in meters (fallback)'],
-          ['33', 'Self-ID Text', '<code>self_id_text</code>', 'string', '0-23 chars', '""', 'Free-form text (max 23 ASCII chars). Broadcast to receivers with the Self-ID message'],
-          ['34', 'LED Red GPIO', '<code>led_r_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED red channel GPIO (-1 = disabled)'],
-          ['35', 'LED Green GPIO', '<code>led_g_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED green channel GPIO (-1 = disabled)'],
-          ['36', 'LED Blue GPIO', '<code>led_b_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED blue channel GPIO (-1 = disabled)'],
-          ['37', 'DroneCAN RX GPIO', '<code>dronecan_rx_gpio</code>', 'int8', '-1 / GPIO', '-1', 'DroneCAN CAN bus RX GPIO (-1 = disabled)'],
-          ['38', 'DroneCAN TX GPIO', '<code>dronecan_tx_gpio</code>', 'int8', '-1 / GPIO', '-1', 'DroneCAN CAN bus TX GPIO (-1 = disabled)'],
-          ['39', 'DroneCAN Bitrate', '<code>dronecan_bitrate</code>', 'uint32', 'any', '1000000', 'DroneCAN CAN bus bitrate in bps'],
-          ['40', 'MAVLink USB', '<code>mavlink_usb_enable</code>', 'bool', '0/1', '0', 'Enable MAVLink over USB CDC serial (S3/C6 only)'],
-          ['41', 'OTA Trigger GPIO', '<code>ota_trigger_gpio</code>', 'int8', '-1 / GPIO', '-1', 'Boot-time GPIO to enter OTA update mode (-1 = disabled)'],
-          ['42', 'Auth Private Key', '<code>auth_private_key</code>', 'string', '0-512 chars', '""', 'Ed25519 private key in PEM format for signing auth pages'],
-          ['43', 'Startup Delay', '<code>start_delay_ms</code>', 'uint32', '0-30000 ms', '10000', 'Delay before transmission starts after boot'],
-          ['44', 'Self-ID Description Type', '<code>self_id_desc_type</code>', 'uint8', '0-2', '0', 'Meaning of the Self-ID text: 0=Text, 1=Emergency, 2=Extended status'],
-          ['45', 'Classification Region', '<code>classification_type</code>', 'uint8', '0/1', '0', 'System message classification: 0=Undeclared, 1=European Union (EASA)'],
-          ['46', 'UA Category', '<code>ua_category</code>', 'uint8', '0-3', '0', 'EASA category: 0=Undeclared, 1=Open, 2=Specific, 3=Certified'],
-          ['47', 'UA Class', '<code>ua_class</code>', 'uint8', '0-7', '0', 'EASA class mark: 0=Undeclared, 1=C0, 2=C1, ... 7=C6'],
-          ['48', 'Area Count', '<code>area_count</code>', 'uint16', '0-65535', '0', 'Number of aircraft in the area, group or formation (ASTM default 1)'],
-          ['49', 'Area Radius', '<code>area_radius</code>', 'uint16', '0-2550 m', '0', 'Operating area radius. 0 = no area broadcast'],
-          ['50', 'Area Ceiling', '<code>area_ceiling</code>', 'float', '-1000-31767.5 m', '0', 'Upper bound of the operating volume relative to takeoff'],
-          ['51', 'Area Floor', '<code>area_floor</code>', 'float', '-1000-31767.5 m', '0', 'Lower bound of the operating volume relative to takeoff']
+          ['1', 'Region', '<code>region</code>', 'enum', 'auto, EUR, FAA, JPN, SGP, KOR, CHN, CAN, AUS, BRA, NZL', '"auto"', 'Operating nation / Remote ID standard. Auto-detect resolves to Europe (EASA/EEA).'],
+          ['2', 'UAS ID', '<code>uas_id</code>', 'string', '1-20 chars', `"ESP32-RID-001"`, 'Serial number (ANSI/CTA-2063: 4-char manufacturer code + length digit + serial) or CAA registration, max 20 ASCII characters. On first boot, placeholders are replaced with a MAC-derived ID. Example: <code>RID-12345678</code>'],
+          ['3', 'ID Type', '<code>id_type</code>', 'uint8', '1-4', '1', '1=Serial, 2=CAA, 3=UTM UUID, 4=Session ID'],
+          ['4', 'UA Type', '<code>ua_type</code>', 'uint8', '0-15', '1', '0=None, 1=Aeroplane, 2=Multirotor, 3=Gyroplane, 4=Hybrid, ... 15=Other'],
+          ['5', 'Operator ID', '<code>operator_id</code>', 'string', '1-20 chars', `"OP-UNKNOWN"`, 'Operator registration number. On first boot, placeholders are replaced with a MAC-derived ID (e.g., <code>OP-MARIO-12345</code>)'],
+          ['6', 'UAS ID 2', '<code>uas_id_2</code>', 'string', '0-20 chars', '""', 'Secondary Basic ID (optional)'],
+          ['7', 'ID Type 2', '<code>id_type_2</code>', 'uint8', '0-4', '0', '0=None, 1=Serial, 2=CAA, 3=UTM, 4=Session'],
+          ['8', 'UA Type 2', '<code>ua_type_2</code>', 'uint8', '0-15', '0', 'Secondary aircraft type'],
+          ['9', 'Tx Modes', '<code>tx_modes</code>', 'bitmask', '0-15', '1', 'Bitmask: 1=WiFi BCN, 2=WiFi NAN, 4=BLE4, 8=BLE5'],
+          ['10', 'WiFi Channel', '<code>wifi_channel</code>', 'uint8', '1-13', '6', '2.4 GHz channel for WiFi Beacon broadcasts'],
+          ['11', 'WiFi Power', '<code>wifi_power_dbm</code>', 'float', '2-20 dBm', '20', 'WiFi transmit power (dBm)'],
+          ['12', 'WiFi Beacon Rate', '<code>wifi_bcn_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'WiFi Beacon packets per second. 1 Hz = one packet per second'],
+          ['13', 'WiFi NAN Rate', '<code>wifi_nan_rate_hz</code>', 'float', '0-5 Hz', '0', 'WiFi NAN packets per second. 0 = disabled'],
+          ['14', 'BLE 4.0 Rate', '<code>ble4_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'BLE 4.0 advertising rate'],
+          ['15', 'BLE 4.0 Power', '<code>ble4_power_dbm</code>', 'float', '-27-18 dBm', '18', 'BLE 4.0 transmit power'],
+          ['16', 'BLE 5.0 Rate', '<code>ble5_rate_hz</code>', 'float', '0-5 Hz', '1.0', 'BLE 5.0 Coded PHY advertising rate'],
+          ['17', 'BLE 5.0 Power', '<code>ble5_power_dbm</code>', 'float', '-27-18 dBm', '18', 'BLE 5.0 transmit power'],
+          ['18', 'WiFi SSID', '<code>wifi_ssid</code>', 'string', '1-32 chars', `"ESP-RID"`, 'Access point SSID for configuration'],
+          ['19', 'WiFi Password', '<code>wifi_password</code>', 'string', '0-32 chars', '""', 'AP password. Empty = open network'],
+          ['20', 'Web Server', '<code>webserver_en</code>', 'bool', '0/1', '1', 'Enable the web configuration server'],
+          ['21', 'Baud Rate', '<code>baud_rate</code>', 'uint32', '9600-921600', '57600', 'UART baud rate (must match FC)'],
+          ['22', 'MAVLink SysID', '<code>mavlink_sysid</code>', 'uint8', '0-254', '0', 'MAVLink system ID filter. 0 = auto-detect'],
+          ['23', 'Broadcast without GPS', '<code>bcast_powerup</code>', 'bool', '0/1', '1', 'When enabled, forces a Remote ID transmission on power‑up even if no GPS fix is present (the scheduler now runs transmissions unconditionally each tick).'],
+          ['24', 'Lock Level', '<code>lock_level</code>', 'int8', '0-2', '0', '0=Normal, 1=App session / Ed25519 signed writes, 2=eFuse permanent (no OTA)'],
+          ['25', 'Options', '<code>options</code>', 'bitmask', '0-511', '0', 'Bit 0=Force ARM, 1=No save BasicID, 2=Print MAVLink RID, 3=Demo mode, 4=Kalman filter, 5=Ed25519 auth, 6=MAVLink arm status, 7=MAVLink op loc loop, 8=Identity ready gate'],
+          ['26', 'Public Key 1', '<code>public_key_1</code>', 'string', '0-256 chars', '""', 'Ed25519 public key 1 (PUBLIC_KEYV1:, PEM or raw base64) for command/OTA authentication'],
+          ['27', 'Public Key 2', '<code>public_key_2</code>', 'string', '0-256 chars', '""', 'Ed25519 public key 2 for command/OTA authentication'],
+          ['28', 'Public Key 3', '<code>public_key_3</code>', 'string', '0-256 chars', '""', 'Ed25519 public key 3 for command/OTA authentication'],
+          ['29', 'Public Key 4', '<code>public_key_4</code>', 'string', '0-256 chars', '""', 'Ed25519 public key 4 for command/OTA authentication'],
+          ['30', 'Public Key 5', '<code>public_key_5</code>', 'string', '0-256 chars', '""', 'Ed25519 public key 5 for command/OTA authentication'],
+          ['31', 'Protocol', '<code>protocol</code>', 'uint8', '0-255', '255', '0=Unknown, 1=MAVLink, 2=MSP, 3=NMEA, 4=None, 255=Auto-detect'],
+          ['32', 'UART Port', '<code>uart_port</code>', 'uint8', '0-2', '1', 'UART peripheral number (0=UART0, 1=UART1, 2=UART2)'],
+          ['33', 'UART TX Pin', '<code>tx_pin</code>', 'int8', '-1 / GPIO', '17', 'UART TX GPIO pin'],
+          ['34', 'UART RX Pin', '<code>rx_pin</code>', 'int8', '-1 / GPIO', '18', 'UART RX GPIO pin for GPS/FC data'],
+          ['35', 'Operator Latitude', '<code>operator_lat</code>', 'double', '-90-90', '0.0', 'Operator position latitude (fallback)'],
+          ['36', 'Operator Longitude', '<code>operator_lon</code>', 'double', '-180-180', '0.0', 'Operator position longitude (fallback)'],
+          ['37', 'Operator Altitude', '<code>operator_alt</code>', 'float', 'any', '0.0', 'Operator position altitude in meters (fallback)'],
+          ['38', 'Self-ID Text', '<code>self_id_text</code>', 'string', '0-23 chars', '""', 'Free-form text (max 23 ASCII chars). Broadcast to receivers with the Self-ID message'],
+          ['39', 'LED Red GPIO', '<code>led_r_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED red channel GPIO (-1 = disabled)'],
+          ['40', 'LED Green GPIO', '<code>led_g_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED green channel GPIO (-1 = disabled)'],
+          ['41', 'LED Blue GPIO', '<code>led_b_gpio</code>', 'int8', '-1 / GPIO', '-1', 'RGB LED blue channel GPIO (-1 = disabled)'],
+          ['42', 'DroneCAN RX GPIO', '<code>dronecan_rx_gpio</code>', 'int8', '-1 / GPIO', '-1', 'DroneCAN CAN bus RX GPIO (-1 = disabled)'],
+          ['43', 'DroneCAN TX GPIO', '<code>dronecan_tx_gpio</code>', 'int8', '-1 / GPIO', '-1', 'DroneCAN CAN bus TX GPIO (-1 = disabled)'],
+          ['44', 'DroneCAN Bitrate', '<code>dronecan_bitrate</code>', 'uint32', 'any', '1000000', 'DroneCAN CAN bus bitrate in bps'],
+          ['45', 'MAVLink USB', '<code>mavlink_usb_enable</code>', 'bool', '0/1', '0', 'Enable MAVLink over USB CDC serial (S3/C6 only)'],
+          ['46', 'OTA Trigger GPIO', '<code>ota_trigger_gpio</code>', 'int8', '-1 / GPIO', '-1', 'Optional boot-time GPIO indicator (informational only; OTA is triggered by <code>POST /ota</code>). -1 = disabled'],
+          ['47', 'Auth Private Key', '<code>auth_private_key</code>', 'string', '0-512 chars', '""', 'PKCS#8 PEM Ed25519 private key for signing authentication pages (stored in NVS, never read back by the API)'],
+          ['48', 'Startup Delay', '<code>start_delay_ms</code>', 'uint32', '0-30000 ms', '10000', 'Delay before transmission starts after boot'],
+          ['49', 'Self-ID Description Type', '<code>self_id_desc_type</code>', 'uint8', '0-2', '0', 'Meaning of the Self-ID text: 0=Text, 1=Emergency, 2=Extended status'],
+          ['50', 'Classification Region', '<code>classification_type</code>', 'uint8', '0/1', '0', 'System message classification: 0=Undeclared, 1=European Union (EASA)'],
+          ['51', 'UA Category', '<code>ua_category</code>', 'uint8', '0-3', '0', 'EASA category: 0=Undeclared, 1=Open, 2=Specific, 3=Certified'],
+          ['52', 'UA Class', '<code>ua_class</code>', 'uint8', '0-7', '0', 'EASA class mark: 0=Undeclared, 1=C0, 2=C1, ... 7=C6'],
+          ['53', 'Area Count', '<code>area_count</code>', 'uint16', '0-65535', '0', 'Number of aircraft in the area, group or formation (ASTM default 1)'],
+          ['54', 'Area Radius', '<code>area_radius</code>', 'uint16', '0-2550 m', '0', 'Operating area radius. 0 = no area broadcast'],
+          ['55', 'Area Ceiling', '<code>area_ceiling</code>', 'float', '-1000-31767.5 m', '0', 'Upper bound of the operating volume relative to takeoff'],
+          ['56', 'Area Floor', '<code>area_floor</code>', 'float', '-1000-31767.5 m', '0', 'Lower bound of the operating volume relative to takeoff']
         ]
       },
       {
@@ -533,7 +542,7 @@ esptool.py --chip esp32c6 -p /dev/ttyACM0 -b 921600 \\
       },
       {
         type: 'p',
-        html: 'A subset of configuration parameters is stored in the ESP32\u2019s Non-Volatile Storage (NVS) flash memory under the namespace <code>esp_rid</code> and persists across power cycles, reboots, and OTA updates. The full key layout is in <a href="#guide-techref">Technical Reference → NVS Key Layout</a>. Parameters that are not persisted (protocol, UART port and TX/RX pins, DroneCAN, MAVLink USB, OTA trigger GPIO, auth private key, startup delay) are runtime-only and reset to defaults on reboot. A factory reset erases the <code>esp_rid</code> namespace and restores defaults.'
+        html: 'Configuration is stored in the ESP32\u2019s Non-Volatile Storage (NVS) flash memory under the namespace <code>esp_rid</code> as <b>57 flat keys</b> and persists across power cycles, reboots, and OTA updates. The full key layout is in <a href="#guide-techref">Technical Reference → NVS Key Layout</a>. A factory reset erases the <code>esp_rid</code> namespace and restores defaults (while preserving the registered public keys on a signature-preserving reset).'
       }
     ]
   },
@@ -851,8 +860,8 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
       {
         type: 'callout',
         tone: 'warning',
-        title: 'Not implemented yet',
-        html: 'OTA is <b>implemented in the firmware</b>: <code>POST /ota</code> accepts a firmware image with <code>X-Expected-SHA256</code> (plus <code>X-Signature</code> at lock level ≥ 1), validates SHA-256/Ed25519, writes to the inactive OTA partition and reboots. The PWA upload UI is not wired up yet, so flash over USB/serial from this app for now. The flow described below is the implemented server-side design.'
+        title: 'Firmware endpoint implemented — app upload UI pending',
+        html: '<code>POST /ota</code> accepts a firmware image with <code>X-Expected-SHA256</code> (plus <code>X-Signature</code> at lock level 1), validates SHA-256/Ed25519, writes to <code>ota_0</code> and reboots. Lock level ≥ 2 rejects OTA (<code>403</code>) and app password sessions (<code>X-App-Token</code>) are not accepted on <code>/ota</code>. The PWA upload UI is not wired up yet, so use USB/WebSerial flashing or call the endpoint directly.'
       },
       {
         type: 'h',
@@ -860,7 +869,7 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
       },
       {
         type: 'p',
-        html: 'OmniRID supports updating firmware wirelessly through the REST API. Uploads include cryptographic verification to reject corrupt or malicious firmware. <b>The firmware endpoint is implemented; the app upload UI is not available yet, so use USB/serial flashing for now.</b>'
+        html: 'OmniRID supports updating firmware wirelessly through the REST API. Uploads include cryptographic verification to reject corrupt or malicious firmware. <b>The firmware endpoint is implemented; the app upload UI is not available yet, so use USB/WebSerial flashing or call <code>POST /ota</code> directly.</b>'
       },
       {
         type: 'h',
@@ -876,35 +885,39 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
       },
       {
         type: 'h',
-        text: 'Intended Step-by-Step (not available yet)'
+        text: 'REST API Step-by-Step (PWA UI pending)'
       },
       {
         type: 'ol',
         items: [
           'Build the firmware (see <a href="#guide-building">section 4 → Building from Source</a>) or download a pre-built <code>.bin</code> from the project\u2019s releases.',
-          'Open the OmniRID app and go to the <b>Firmware</b> page.',
-          'Scroll to the <b>Firmware Update</b> section.',
-          'Click <b>Select .bin file</b> and choose your firmware binary.',
-          'The browser computes a <b>SHA-256 hash</b> of the file (via Web Crypto API) and sends it as the <code>X-Expected-SHA256</code> header.',
-          'Click <b>Upload Firmware</b>.',
-          'Wait for the upload to complete (~30 seconds for a 1 MB firmware). The progress text will update.',
-          'The server verifies the SHA-256 hash matches the received binary. If lock level ≥ 1, an Ed25519 signature (<code>X-Signature</code> header) is also required.',
-          'On success, the device reboots automatically into the new firmware.'
+          'Connect to the device\u2019s WiFi AP (<code>ESP-RID</code> by default).',
+          'Compute the <b>SHA-256 hex digest</b> of the firmware file (e.g. <code>sha256sum firmware.bin</code>) and pass it in the <code>X-Expected-SHA256</code> header.',
+          'At lock level 1, additionally sign the 32-byte SHA-256 digest with an Ed25519 private key whose public key is registered on the device and send the base64 signature in <code>X-Signature</code>.',
+          'POST the raw binary to <code>http://192.168.4.1/ota</code>. On success the device responds with <code>{"ok":true,"reboot":true}</code> and reboots into the new firmware.'
         ]
       },
       {
+        type: 'code',
+        code: `SHA=$(sha256sum omnirid-esp32c6.bin | cut -d' ' -f1)
+curl -X POST http://192.168.4.1/ota \\
+  -H "Content-Length: $(stat -c%s omnirid-esp32c6.bin)" \\
+  -H "X-Expected-SHA256: $SHA" \\
+  --data-binary @omnirid-esp32c6.bin`
+      },
+      {
         type: 'h',
-        text: 'Verification Flow (intended)'
+        text: 'Verification Flow'
       },
       {
         type: 'p',
-        html: 'The OTA update uses a two-layer verification process implemented in <code>rid-core::security</code>:'
+        html: 'The OTA update uses a two-layer verification process implemented in <code>rid-app::ota</code> (using <code>rid-core::security</code>):'
       },
       {
         type: 'ol',
         items: [
-          '<b>SHA-256 integrity check:</b> The browser computes SHA-256 of the firmware binary before upload. The server independently computes SHA-256 of the received data and compares it to the <code>X-Expected-SHA256</code> header. Mismatches are rejected immediately.',
-          '<b>Ed25519 signature (lock level ≥ 1):</b> When lock level is 1 or 2, an <code>X-Signature</code> header containing an Ed25519 signature over the SHA-256 hash must be provided. The signature is verified against the configured public keys.'
+          '<b>SHA-256 integrity check (all lock levels):</b> The client supplies SHA-256 of the firmware binary in <code>X-Expected-SHA256</code>. The server independently computes SHA-256 of the received bytes and compares it to the header. Mismatches and incomplete uploads are rejected before the boot partition is changed.',
+          '<b>Ed25519 signature (lock level 1 only):</b> An <code>X-Signature</code> header containing an Ed25519 signature over the SHA-256 digest must be provided and verified against the configured public keys. At <b>lock level 2</b> OTA is rejected outright with <code>403</code>; flash over USB/serial instead. App password sessions (<code>X-App-Token</code>) are not accepted by <code>/ota</code>.'
         ]
       },
       {
@@ -922,7 +935,7 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
           nodes: [
             { label: 'Browser', sub: 'HTTP POST /ota firmware.bin + X-Expected-SHA256' },
             { label: 'SHA-256 verify', sub: 'Received data vs X-Expected-SHA256 header' },
-            { label: 'Ed25519 verify (L1+)', sub: 'X-Signature checked against public keys' },
+            { label: 'Ed25519 verify (L1 only)', sub: 'X-Signature over SHA-256 digest checked against public keys' },
             { label: 'Write to ota_0', sub: 'Flash memory — Factory + OTA scheme' },
             { label: 'Set boot partition', sub: 'Select OTA app' },
             { label: 'esp_restart()', sub: 'Boot into new firmware' }
@@ -936,7 +949,7 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
         items: [
           'The web server receives the firmware binary in an HTTP POST to <code>/ota</code>.',
           'It verifies the SHA-256 hash of the received data against the <code>X-Expected-SHA256</code> header using the <code>rid-core::security</code> crate.',
-          'If lock level ≥ 1, it also verifies the Ed25519 signature against configured public keys.',
+          'At lock level 1, it also verifies the Ed25519 signature over the digest against configured public keys. Lock level ≥ 2 rejects the request before reading the body.',
           'On success, it writes the binary to the <code>ota_0</code> OTA partition.',
           'It sets the OTA partition as the boot partition and calls <code>esp_restart()</code>.',
           'The ESP32 boots from the new firmware. If the update fails, the bootloader falls back to the factory image.'
@@ -951,7 +964,7 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
         items: [
           'The default partition table has one factory partition and one OTA partition (<code>ota_0</code>). If an OTA update fails, the device falls back to the factory firmware.',
           'SHA-256 verification prevents corrupt or incomplete firmware from being applied.',
-          'Ed25519 signature verification (lock level ≥ 1) prevents unauthorized firmware changes.',
+          'Ed25519 signature verification (lock level 1) prevents unauthorized firmware changes; lock level 2 disables OTA entirely.',
           'Always use a firmware built for your specific ESP32 target. Flashing an ESP32-S3 binary to an ESP32 will fail.',
           'Keep the device powered during the update. Do not disconnect or reset.',
           'If the update fails, you can always recover via USB serial flashing.'
@@ -967,7 +980,9 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
         rows: [
           ['"OTA begin failed"', 'The OTA partition may be corrupted. Reflash via USB and try again.'],
           ['"SHA-256 mismatch"', 'The computed hash does not match the uploaded binary. Re-select the file and try again. Ensure the file was not corrupted during download.'],
-          ['"Signature verification failed"', 'Lock level ≥ 1 is active. Ensure you provide a valid Ed25519 signature in the <code>X-Signature</code> header, or lower the lock level to 0.'],
+          ['"Signature verification failed"', 'Lock level 1 is active. Provide a valid Ed25519 signature over the SHA-256 digest in <code>X-Signature</code>.'],
+          ['"Permanently locked"', 'Lock level 2 is burned into eFuse and OTA is disabled. Flash over USB/serial instead.'],
+          ['"Missing X-Expected-SHA256"', 'Send the hex SHA-256 digest of the uploaded binary in <code>X-Expected-SHA256</code> (required at every lock level).'],
           ['Upload stalls', 'Move closer to the ESP32 for better WiFi signal, or use USB flashing.'],
           ['Device does not reboot', 'Power-cycle the device manually.'],
           ['Firmware does not work after OTA', 'The binary may be for the wrong target. Flash the correct binary via USB.']
@@ -1000,8 +1015,8 @@ RUSTC_BOOTSTRAP=1 cargo +nightly build -Z build-std=std,panic_abort \\
         cols: ['Level', 'Name', 'Effect'],
         rows: [
           ['0', 'Normal', 'All configuration changes are allowed via the app and REST API. No authentication required.'],
-          ['1', 'Locked', 'Configuration changes require an authenticated app session (password). Sign in to the app/device to authorize writes; Ed25519 signatures are optional/advanced. OTA updates may require <code>X-Signature</code> depending on policy.'],
-          ['2', 'eFuse Permanent', 'Same as Level 1, but the lock level is burned into eFuse and cannot be changed. This is an <b>irreversible</b> operation. Only use when the device is in its final deployment configuration.']
+          ['1', 'Locked', 'Config, reset and command writes require an authenticated app session (password, <code>X-App-Token</code>) or an Ed25519 <code>X-Signature</code>. OTA requires <code>X-Signature</code> (app sessions are not accepted on <code>/ota</code>).'],
+          ['2', 'eFuse Permanent', 'Same as Level 1, but the lock level is burned into eFuse and cannot be changed, and OTA uploads are rejected (<code>403</code>). This is an <b>irreversible</b> operation. Only use when the device is in its final deployment configuration.']
         ]
       },
       {
@@ -1196,7 +1211,7 @@ cat public.pem`
       },
       {
         type: 'p',
-        html: '<b>ESP32-C6</b> WiFi 6 OFDMA + 802.15.4 + Digital Signature HW — primary innovation target. <b>ESP32-S3</b> best for ML/PSRAM workloads.'
+        html: '<b>ESP32-C6</b> WiFi 6 OFDMA + 802.15.4 + Digital Signature HW — primary innovation target. <b>ESP32-S3</b> best for ML/PSRAM workloads. BLE on the C6 is not active in this firmware build (issue #45). The full, source-of-truth compatibility matrix is published in <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/omnirid-webapp-pwa/docs/COMPATIBILITY.md" target="_blank">docs/COMPATIBILITY.md</a>.'
       },
       {
         type: 'h',
@@ -1208,8 +1223,8 @@ cat public.pem`
         rows: [
           ['WiFi Beacon (802.11)', '✓', '✓', '✓'],
           ['WiFi NAN', '✓', '✓', '✓'],
-          ['BLE 4.0 (Legacy)', '✓', '✓', '✓'],
-          ['BLE 5.0 LR Coded PHY', '✗', '✓', '✗'],
+          ['BLE 4.0 (Legacy)', '✓', '✓', '✗'],
+          ['BLE 5.0 LR Coded PHY', '✗', '✓ (Beta)', '✗'],
           ['WiFi 6 (802.11ax)', '✗', '✗', '✓'],
           ['802.15.4 / Thread', '✗', '✗', '✓'],
           ['Digital Signature HW', '✗', '✗', '✓'],
@@ -1267,14 +1282,14 @@ cat public.pem`
         cols: ['Function', 'ESP32', 'ESP32-S3', 'ESP32-C6'],
         rows: [
           ['UART TX (default)', 'GPIO17', 'GPIO17', 'GPIO17'],
-          ['UART RX (default)', 'GPIO18', 'GPIO18', 'GPIO18'],
-          ['Alt UART RX', '4, 26', '4, 5', '0, 1'],
-          ['Boot button', 'GPIO0', 'GPIO0', 'GPIO9']
+          ['UART RX (default)', 'GPIO18', 'GPIO18', 'GPIO7'],
+          ['Max GPIO', '39 (34-39 input-only)', '48', '30'],
+          ['Reserved / boot button', 'GPIO6-11 / GPIO0', 'GPIO0', 'GPIO9']
         ]
       },
       {
         type: 'p',
-        html: 'UART pins, the RGB status LED, DroneCAN, and OTA trigger pins are all configurable from the app\u2019s Hardware page via <code>POST /api/config</code> (any GPIO, default -1).'
+        html: 'Per-chip defaults come from <code>CHIPS</code> in <code>app/config/device.ts</code>. UART port and pins, the RGB status LED, DroneCAN, and OTA trigger pins are all configurable from the app\u2019s Hardware page via <code>POST /api/config</code> (disabling a pin with -1).'
       }
     ]
   },
@@ -1405,7 +1420,7 @@ cat public.pem`
       },
       {
         type: 'p',
-        html: 'Configuration is stored in the NVS namespace <code>esp_rid</code> as <b>36 flat keys</b> (no nested structs). Every key is persisted across reboots and OTA updates unless the namespace is erased (factory reset):'
+        html: 'Configuration is stored in the NVS namespace <code>esp_rid</code> as <b>57 flat keys</b> (no nested structs), mirroring <code>nvs_storage_save()</code> in <code>firmware/rid-app/src/nvs.rs</code>. Every key is persisted across reboots and OTA updates unless the namespace is erased (factory reset):'
       },
       {
         type: 'tables',
@@ -1419,6 +1434,7 @@ cat public.pem`
               ['<code>uas_id2</code>', 'string', 'Secondary UAS ID'],
               ['<code>wifi_ssid</code>', 'string', 'WiFi AP SSID'],
               ['<code>wifi_pass</code>', 'string', 'WiFi AP password'],
+              ['<code>app_pass</code>', 'string', 'App connection password (empty = none)'],
               ['<code>pubkey1</code>...<code>pubkey5</code>', 'string', 'Ed25519 public keys (auth)']
             ]
           },
@@ -1429,18 +1445,32 @@ cat public.pem`
               ['<code>id_type</code>', 'uint8', 'ID type'],
               ['<code>ua_type2</code>', 'uint8', 'Secondary UA type'],
               ['<code>id_type2</code>', 'uint8', 'Secondary ID type'],
+              ['<code>self_id_dt</code>', 'uint8', 'Self-ID description type'],
+              ['<code>class_type</code>', 'uint8', 'System classification region'],
+              ['<code>ua_cat</code>', 'uint8', 'EU UA category'],
+              ['<code>ua_cls</code>', 'uint8', 'EU UA class'],
               ['<code>wifi_ch</code>', 'uint8', 'WiFi channel'],
               ['<code>websrv_en</code>', 'uint8', 'Web server enabled (0/1)'],
               ['<code>mav_sysid</code>', 'uint8', 'MAVLink system ID'],
               ['<code>bcast_pwr</code>', 'uint8', 'Broadcast on power-up (0/1)'],
-              ['<code>tx_modes</code>', 'uint8', 'Transmission mode bitmask']
+              ['<code>tx_modes</code>', 'uint8', 'Transmission mode bitmask'],
+              ['<code>region</code>', 'uint8', 'Operating region code'],
+              ['<code>protocol</code>', 'uint8', 'Flight-controller protocol'],
+              ['<code>uart_port</code>', 'uint8', 'UART peripheral'],
+              ['<code>tx_pin</code>', 'uint8', 'UART TX GPIO'],
+              ['<code>rx_pin</code>', 'uint8', 'UART RX GPIO'],
+              ['<code>mav_usb</code>', 'uint8', 'MAVLink over USB (0/1)']
             ]
           },
           {
             title: 'uint32',
             rows: [
+              ['<code>area_cnt</code>', 'uint32', 'Number of aircraft in the group/formation'],
+              ['<code>area_rad</code>', 'uint32', 'Operating area radius (m)'],
               ['<code>options</code>', 'uint32', 'Options bitmask'],
-              ['<code>baud</code>', 'uint32', 'UART baud rate']
+              ['<code>start_delay</code>', 'uint32', 'Startup delay (ms)'],
+              ['<code>baud</code>', 'uint32', 'UART baud rate'],
+              ['<code>dronecan_br</code>', 'uint32', 'DroneCAN bitrate (bps)']
             ]
           },
           {
@@ -1449,12 +1479,17 @@ cat public.pem`
               ['<code>lock_lvl</code>', 'int8', 'Lock level (0-2)'],
               ['<code>led_r</code>', 'int8', 'RGB LED R GPIO (-1 = disabled)'],
               ['<code>led_g</code>', 'int8', 'RGB LED G GPIO (-1 = disabled)'],
-              ['<code>led_b</code>', 'int8', 'RGB LED B GPIO (-1 = disabled)']
+              ['<code>led_b</code>', 'int8', 'RGB LED B GPIO (-1 = disabled)'],
+              ['<code>dronecan_rx</code>', 'int8', 'DroneCAN RX GPIO (-1 = disabled)'],
+              ['<code>dronecan_tx</code>', 'int8', 'DroneCAN TX GPIO (-1 = disabled)'],
+              ['<code>ota_trig</code>', 'int8', 'OTA trigger GPIO (-1 = disabled)']
             ]
           },
           {
             title: 'float (stored as blob)',
             rows: [
+              ['<code>area_ceil</code>', 'float', 'Operating area ceiling (m)'],
+              ['<code>area_floor</code>', 'float', 'Operating area floor (m)'],
               ['<code>wifi_pwr</code>', 'float', 'WiFi TX power (dBm)'],
               ['<code>wifi_bcn</code>', 'float', 'WiFi Beacon rate (Hz)'],
               ['<code>wifi_nan</code>', 'float', 'WiFi NaN rate (Hz)'],
@@ -1462,16 +1497,22 @@ cat public.pem`
               ['<code>bt4_pwr</code>', 'float', 'BLE 4.0 TX power (dBm)'],
               ['<code>bt5_rate</code>', 'float', 'BLE 5.0 rate (Hz)'],
               ['<code>bt5_pwr</code>', 'float', 'BLE 5.0 TX power (dBm)'],
-              ['<code>op_lat</code>', 'float', 'Operator latitude'],
-              ['<code>op_lon</code>', 'float', 'Operator longitude'],
               ['<code>op_alt</code>', 'float', 'Operator altitude (m)']
+            ]
+          },
+          {
+            title: 'double & blob',
+            rows: [
+              ['<code>op_lat</code>', 'double', 'Operator latitude'],
+              ['<code>op_lon</code>', 'double', 'Operator longitude'],
+              ['<code>auth_key</code>', 'blob', 'Ed25519 auth private key PEM (max 512 bytes)']
             ]
           }
         ]
       },
       {
         type: 'p',
-        html: 'Runtime-only settings that are <b>not</b> persisted: protocol, UART port and TX/RX pins, DroneCAN RX/TX/bitrate, MAVLink USB, OTA trigger GPIO, auth private key, startup delay.'
+        html: 'All configuration keys above are persisted; none are runtime-only. Note that the Ed25519 private key is stored in NVS in plaintext until Secure Boot / Flash Encryption are enabled (see <a href="https://github.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/blob/omnirid-webapp-pwa/SECURITY.md" target="_blank">SECURITY.md</a>).'
       },
       {
         type: 'h',
@@ -1673,7 +1714,7 @@ cat public.pem`
       },
       {
         type: 'p',
-        html: 'Demo mode (GPS patrol simulation) verified: config UI, telemetry dashboard and lock-level UI are functional. OTA is implemented in the firmware; the app upload UI is pending (flash via USB). Flight-controller hardware testing with MAVLink/MSP/NMEA is in progress.'
+        html: 'Demo mode (GPS patrol simulation) verified: config UI, telemetry dashboard and lock-level UI are functional. OTA is implemented in the firmware (<code>POST /ota</code>); the app upload UI is pending (use USB/WebSerial or the REST endpoint). Flight-controller hardware testing with MAVLink/MSP/NMEA is in progress.'
       },
       {
         type: 'p',
@@ -1778,20 +1819,20 @@ git push -u origin my-feature-branch`
       },
       {
         type: 'p',
-        html: 'The author respects all intellectual property rights. No ArduPilot source code has been copied or incorporated. The implementation follows the open ASTM F3411-22a standard and uses the <b>opendroneid-sys</b> FFI bindings (BSD-3-Clause) for ODID message packing.'
+        html: 'The author respects all intellectual property rights. No ArduPilot source code has been copied or incorporated. <b>ArduRemoteID is GPL-2.0, but its code is not part of this repository</b>: it is cited only as functional inspiration for a compatible Remote ID transmitter, so its copyleft license does not apply to OmniRID. The implementation follows the open ASTM F3411-22a standard and vendors Intel\u2019s Open Drone ID C encoder via <code>opendroneid-sys</code> (Apache-2.0 C source; MIT Rust wrapper).'
       },
       {
         type: 'p',
-        html: 'Technologies and protocols referenced:'
+        html: 'Technologies, libraries and protocols referenced:'
       },
       {
         type: 'ul',
         items: [
-          '<b>ArduRemoteID</b> — functional inspiration from ArduPilot\u2019s Remote ID implementation',
-          '<b>OpenDroneID sys</b> — Intel\u2019s ODID FFI bindings (BSD-3-Clause)',
+          '<b>ArduRemoteID (GPL-2.0)</b> — functional inspiration only; no source code incorporated',
+          '<b>OpenDroneID Core C</b> — Intel\u2019s ODID C encoder vendored in <code>opendroneid-sys</code> (Apache-2.0; Rust wrapper MIT)',
           '<b>MAVLink</b> — lightweight communication protocol (MIT)',
           '<b>MSP</b> — MultiWii Serial Protocol',
-          '<b>Rust + ESP-IDF</b> — Firmware in Rust, hardware glue via esp-idf-sys (Apache 2.0)'
+          '<b>Rust + ESP-IDF</b> — Firmware in Rust, hardware glue via esp-idf-sys (MIT OR Apache-2.0)'
         ]
       },
       {
@@ -1800,7 +1841,7 @@ git push -u origin my-feature-branch`
       },
       {
         type: 'p',
-        html: 'This project is released under the <b>Apache License 2.0</b>. See the <code>LICENSE</code> file in the repository for details.'
+        html: 'OmniRID is released under the <b>GNU Affero General Public License v3.0 (AGPL-3.0)</b>. See the <code>LICENSE</code> file in the repository for details. Third-party libraries and vendored code keep their own licenses as noted above; in particular, the GPL-2.0 license of the referenced ArduRemoteID project does not apply to this codebase.'
       }
     ]
   }

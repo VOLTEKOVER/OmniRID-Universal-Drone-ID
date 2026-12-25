@@ -98,4 +98,4 @@ Use the [Bug Report template](https://github.com/VOLTEKOVER/OmniRID-Universal-Dr
 ## License
 
 By contributing, you agree that your contributions will be licensed under the
-[Apache License 2.0](LICENSE).
+[GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).

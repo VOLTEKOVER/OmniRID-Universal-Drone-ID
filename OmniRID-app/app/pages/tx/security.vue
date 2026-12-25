@@ -14,7 +14,11 @@ const loadedOptions = ref(0)
 const { confirm: securityConfirm } = useSecurityConfirm()
 
 const lockOptions = LOCK_LEVELS.map(l => ({ label: l.label, value: String(l.value) }))
-const keyOptions = [1, 2, 3, 4, 5].map(i => ({ name: `public_key_${i}`, label: `Key ${i}`, type: 'textarea' as const, value: '', placeholder: 'PEM public key or raw base64' }))
+const keyOptions = [1, 2, 3, 4, 5].map(i => ({
+  name: `public_key_${i}`, label: `Public key ${i}`, type: 'textarea' as const, value: '',
+  placeholder: 'PUBLIC_KEYV1:<base64>, PEM public key, or raw base64 (max 256 chars)',
+  description: `Ed25519 public key ${i} used to verify X-Signature on config, command and OTA requests.`
+}))
 
 const sections = computed<ConfigSection[]>(() => [{
   title: 'Device security',
@@ -22,7 +26,7 @@ const sections = computed<ConfigSection[]>(() => [{
   fields: [
     {
       name: 'lock_level', label: 'Lock Level', type: 'select', value: '0', options: lockOptions,
-      description: '0 — Normal: no restrictions. 1 — Locked: only commands signed with a registered public key are accepted; the web UI stays accessible but factory reset via CLI requires authentication. 2 — eFuse permanent: burns one-time programmable fuses to enforce the lock; this cannot be undone and may brick the device if keys are lost! Set at least one public key before enabling lock levels 1 or 2.'
+      description: '0 — Normal: no restrictions. 1 — Locked: config, reset and command writes require an app password session (X-App-Token) or an Ed25519 X-Signature; OTA requires X-Signature only. 2 — eFuse permanent: same restrictions, burns one-time programmable fuses, cannot be undone, and blocks OTA (403). Set at least one public key before enabling lock levels 1 or 2.'
     },
     ...keyOptions
   ]
@@ -37,7 +41,7 @@ const sections = computed<ConfigSection[]>(() => [{
     {
       name: 'auth_private_key', label: 'Ed25519 private key (PEM)', type: 'textarea', value: '',
       placeholder: '-----BEGIN PRIVATE KEY-----', maxlength: 512,
-      description: 'PKCS#8 PEM Ed25519 private key. Leave empty to keep the key currently stored on the device.'
+      description: 'PKCS#8 PEM Ed25519 private key (max 512 chars, stored in NVS). Leave empty to keep the key currently stored on the device.'
     }
   ]
 }])
@@ -52,7 +56,7 @@ const danger = (state: Record<string, unknown>): ConfigDanger[] => {
   if (lock >= 1 && !keys)
     out.push({
       title: 'Lock needs a public key',
-      description: 'Set at least one public key before enabling lock levels 1 or 2: without keys the device becomes unreachable.',
+      description: 'Set at least one public key before enabling lock levels 1 or 2 so Ed25519 signatures (including OTA at level 1) remain available.',
       link: { label: 'Security guide', to: '/guide#security' }
     })
   if (lock === 2)
@@ -189,7 +193,7 @@ const saveAppAuth = async () => {
         title="Device locked"
       >
         <template #description>
-          Lock level {{ lockLevelState }} requires signed requests for config/commands. Use the Console (/tx/console) with X-Signature to apply changes.
+          Lock level {{ lockLevelState }} requires an app password session (X-App-Token) or an Ed25519 X-Signature for config/commands. OTA requires X-Signature; level 2 blocks OTA.
         </template>
       </UAlert>
     </template>
@@ -203,7 +207,7 @@ const saveAppAuth = async () => {
           <UBadge :color="lockLevelState >= 2 ? 'error' : lockLevelState >= 1 ? 'warning' : 'success'" variant="subtle">
             Lock level {{ lockLevelState }}
           </UBadge>
-          <span class="text-sm text-muted">0=Normal, 1=Signed commands only, 2=eFuse permanent</span>
+          <span class="text-sm text-muted">0=Normal, 1=App session or X-Signature, 2=eFuse permanent (no OTA)</span>
         </div>
       </ContentSection>
 

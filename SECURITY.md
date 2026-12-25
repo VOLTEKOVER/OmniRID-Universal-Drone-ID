@@ -34,8 +34,8 @@ This project implements a **WiFi AP + REST API** Remote ID transmitter:
 
 - **Web config server** runs on `192.168.4.1` (AP network) — no inbound internet exposure
 - **Authentication pages** available via Ed25519 signing (ASTM F3411-22a compliant)
-- **3-tier lock system**: Level 0 (open), Level 1 (Ed25519 signed commands), Level 2 (eFuse permanent)
-- **Firmware update** over USB/serial, or OTA via `POST /ota` (SHA-256 + Ed25519 validation, dual-OTA partition with rollback)
+- **3-tier lock system**: Level 0 (open), Level 1 (app password session or Ed25519 signed commands), Level 2 (eFuse permanent)
+- **Firmware update** over USB/serial, or OTA via `POST /ota` (mandatory SHA-256 check, Ed25519 signature at lock level 1, factory + single `ota_0` slot with factory fallback; blocked at lock level ≥ 2)
 - **Key management** — Ed25519 keys stored in NVS (flash encryption on the roadmap, see issue #47)
 
 ### Hardening checklist
@@ -58,7 +58,7 @@ of this file and the firmware backlog in
    `sdkconfig` yet — see issue #47.
 4. **Treat the device as physically reachable:** USB/serial access is a full
    compromise unless Secure Boot/Flash Encryption are enabled.
-5. **Flash firmware over USB/serial** — OTA is not implemented (see below).
+5. **Update firmware over USB/serial or via `POST /ota`** — the PWA upload UI is not wired up yet (see [Firmware Updates](#firmware-updates)).
 
 **Web app (damage limitation only):**
 
@@ -92,8 +92,9 @@ exist there.
   served over HTTP/localhost where direct CORS requests are allowed. The
   firmware sends permissive CORS headers + `OPTIONS` preflight on every route.
 - WebSerial flashing works over HTTPS.
-- The old hosted docs/demo site has been removed; `docs/` now contains only
-  images.
+- The old hosted docs/demo site has been removed; `docs/` now contains
+  [compatibility matrix](docs/COMPATIBILITY.md),
+  [ASTM F3411 field review](docs/ASTM-F3411-FIELD-REVIEW.md), and images.
 
 ### Web Configuration
 
@@ -111,12 +112,26 @@ edited through the external PWA (or `curl`).
 
 ### Firmware Updates
 
-**OTA is implemented.** `POST /ota` validates the upload (SHA-256 via
-`X-Expected-SHA256`, Ed25519 via `X-Signature` at lock ≥ 1), writes to the
-inactive OTA partition, selects it and reboots; a failed update keeps the
-running image. The validators are tested in `firmware/rid-app/src/ota.rs`.
-The PWA does not yet expose the OTA upload UI — use USB/WebSerial or call the
-endpoint directly.
+**The `POST /ota` endpoint is implemented** (`hardware/bsp-esp32/src/web.rs`
+and `firmware/rid-app/src/ota.rs`). The upload is streamed into the inactive
+OTA partition (`ota_0`) and validated before the boot partition is switched:
+
+- `X-Expected-SHA256` (hex digest of the image) is **always required** and
+  checked against the SHA-256 of the received bytes.
+- At **lock level 1**, `X-Signature` is also required: an Ed25519 signature
+  over the SHA-256 digest, verified against the configured public keys.
+- At **lock level ≥ 2**, OTA is rejected with `403 permanently locked`
+  (eFuse-locked devices must be updated over USB/serial).
+- `X-App-Token` sessions are **not** accepted by `/ota`; they only authorise
+  `/api/config`, `/api/reset` and `/api/command`.
+- On success the ESP-IDF OTA API sets `ota_0` as the boot partition and
+  reboots. If validation or writing fails, the update is aborted and the
+  factory image remains bootable (factory + single OTA slot, **not** dual-OTA
+  with rollback swapping). Rollback from a bad but accepted image still needs
+  more hardware testing (see `TASKS.md`).
+
+The **PWA does not yet expose the OTA upload UI** — use USB/WebSerial or call
+`POST /ota` directly with the required headers.
 
 ### Security Hardening
 
@@ -129,9 +144,7 @@ endpoint directly.
 
 - **Flash Encryption / Secure Boot v2 are not enabled** in the default
   `sdkconfig` (issue #47). The Ed25519 private key is stored in NVS in plaintext.
-- Not a gap anymore: locked devices can be configured from the browser after
-  password login (`X-App-Token` session); Ed25519 signatures remain available
-  for CLI/advanced use.
-- Not a gap anymore: `POST /ota` is wired to the validators in
-  `rid-app::ota` (hash/signature checks, dual-OTA partition, reboot). The app
-  upload UI is still pending.
+- **No OTA upload UI in the PWA** yet; firmware updates from the app require
+  USB/WebSerial or a direct `POST /ota` call.
+- **OTA rollback testing** on hardware is incomplete (`TASKS.md`); verify a
+  failed update falls back to the factory image before relying on OTA in the field.

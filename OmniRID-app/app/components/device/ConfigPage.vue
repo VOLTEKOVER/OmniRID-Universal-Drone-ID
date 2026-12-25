@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { pageForRoute, pageStatusMeta } from '~/pages.config'
-import { BAUD_RATES, CAN_BITRATES, DEFAULTS, LIMITS, pageStatus as schemaPageStatus } from '~/config/device'
+import { BAUD_RATES, CAN_BITRATES, DEFAULTS, LIMITS, REGIONS, pageStatus as schemaPageStatus } from '~/config/device'
 import type { DeviceConfig, Issue, PageId } from '~/config/device'
 import { useSecurityConfirm } from '~/composables/useSecurityConfirm'
 
@@ -196,7 +196,7 @@ const fieldsFor = (sections: ConfigSection[]) => sections.flatMap(section => sec
 
 const initialValue = (field: ConfigField): string | number | boolean => {
   if (field.name === 'protocol') return protocol.value
-  if (field.name === 'region' || field.name === 'region_select') {
+  if (field.name === 'region') {
     return region.value === 'auto' ? 'auto' : region.value.toUpperCase()
   }
   if (field.name === 'target') return target.value
@@ -228,13 +228,13 @@ watch(() => state.protocol, (value) => {
 const syncRegion = (value: unknown) => {
   if (typeof value !== 'string') return
   const normalized = value.toLowerCase()
-  if (normalized === 'auto' || ['eur', 'faa', 'jpn', 'can', 'aus', 'nzl', 'chn'].includes(normalized)) {
+  const validCodes = ['auto', ...Object.keys(REGIONS).map(code => code.toLowerCase())]
+  if (validCodes.includes(normalized)) {
     region.value = normalized as typeof region.value
   }
 }
 
 watch(() => state.region, syncRegion)
-watch(() => state.region_select, syncRegion)
 
 watch(() => state.target, (value) => {
   if (typeof value === 'string') target.value = value as typeof target.value
