@@ -75,7 +75,7 @@ jobs:
 
           The layout-parity tests in \`opendroneid-sys\` and the byte-exact tests in \`out-astm\` gate this PR: if the C struct layout or encoder behaviour changed, update the FFI mirror in \`external-libs/opendroneid-sys/src/lib.rs\` in this same PR."
           gh pr create \
-            --base omnirid-webapp-pwa \
+            --base "${{ github.event.repository.default_branch }}" \
             --head "${branch}" \
             --title "Sync vendored OpenDroneID to master ${short}" \
             --body "$BODY"
@@ -262,7 +262,7 @@ jobs:
             echo "Gated by \`cargo test -p proto-mavlink\` earlier in this workflow."
           } > /tmp/mavlink-pr-body.md
           gh pr create \
-            --base omnirid-webapp-pwa \
+            --base "${{ github.event.repository.default_branch }}" \
             --head "${branch}" \
             --title "Sync MAVLink message IDs with upstream ${short}" \
             --body-file /tmp/mavlink-pr-body.md
@@ -352,7 +352,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: dronecan baseline $(date +%Y-%m-%d)"
-          target="omnirid-webapp-pwa"
+          target="${{ github.event.repository.default_branch }}"
           for attempt in 1 2 3; do
             if git pull --rebase origin "${target}" && git push origin "HEAD:${target}"; then
               echo "baseline pushed"
@@ -494,7 +494,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: regulatory baseline $(date +%Y-%m-%d)"
-          target="omnirid-webapp-pwa"
+          target="${{ github.event.repository.default_branch }}"
           for attempt in 1 2 3; do
             if git pull --rebase origin "$target" && git push origin "HEAD:${target}"; then
               echo "baseline pushed"

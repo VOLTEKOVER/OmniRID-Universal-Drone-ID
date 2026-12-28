@@ -2,8 +2,6 @@ name: "[repo] PR Checks"
 
 on:
   pull_request:
-    branches:
-      - omnirid-webapp-pwa
   workflow_dispatch:
 
 permissions:
