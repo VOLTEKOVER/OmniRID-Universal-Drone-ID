@@ -2,12 +2,10 @@ name: "[repo] ESP32 Firmware Cross-Build"
 
 on:
   push:
-    branches: [ "omnirid-webapp-pwa" ]
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/esp32-build.yml'
   pull_request:
-    branches: [ "omnirid-webapp-pwa" ]
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/esp32-build.yml'

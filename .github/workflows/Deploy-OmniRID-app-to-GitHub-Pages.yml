@@ -2,8 +2,6 @@ name: "[repo] Deploy OmniRID app to GitHub Pages"
 
 on:
   push:
-    branches:
-      - omnirid-webapp-pwa
     paths:
       - 'OmniRID-app/**'
       - '.github/workflows/Deploy-OmniRID-app-to-GitHub-Pages.yml'

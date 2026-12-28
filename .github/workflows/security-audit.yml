@@ -2,12 +2,10 @@ name: "[repo] Security Audit"
 
 on:
   push:
-    branches: [ "omnirid-webapp-pwa" ]
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/security-audit.yml'
   pull_request:
-    branches: [ "omnirid-webapp-pwa" ]
     paths:
       - 'OmniRID-firmware/**'
   schedule:
