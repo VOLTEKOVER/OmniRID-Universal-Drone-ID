@@ -7,7 +7,7 @@
     ":automergeRequireAllStatusChecks"
   ],
   "baseBranchPatterns": [
-    "omnirid-webapp-pwa"
+    "main"
   ],
   "minimumReleaseAge": "1 day",
   "timezone": "Europe/Rome",
