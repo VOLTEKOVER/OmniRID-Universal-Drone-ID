@@ -2,10 +2,16 @@ name: "[repo] Security Audit"
 
 on:
   push:
+    branches:
+      - dev
+      - main
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/security-audit.yml'
   pull_request:
+    branches:
+      - dev
+      - main
     paths:
       - 'OmniRID-firmware/**'
   schedule:

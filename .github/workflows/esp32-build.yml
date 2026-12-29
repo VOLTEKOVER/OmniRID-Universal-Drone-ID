@@ -2,10 +2,16 @@ name: "[repo] ESP32 Firmware Cross-Build"
 
 on:
   push:
+    branches:
+      - dev
+      - main
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/esp32-build.yml'
   pull_request:
+    branches:
+      - dev
+      - main
     paths:
       - 'OmniRID-firmware/**'
       - '.github/workflows/esp32-build.yml'
@@ -88,6 +94,8 @@ jobs:
       - name: Setup Rust (Xtensa)
         if: matrix.toolchain == 'esp'
         uses: esp-rs/xtensa-toolchain@ec6d36527049a7f4fb2cb0c1a644668c1bb8a2a4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           default: "true"
           buildtargets: ${{ matrix.chip }}
@@ -116,6 +124,8 @@ jobs:
       # own IDF (the native cargo-driver path that emits --ldproxy-linker).
       - name: Install RISC-V GCC toolchain (c6 only)
         if: matrix.toolchain != 'esp'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cargo install espup
           espup install --targets esp32c6 -r
@@ -162,5 +172,6 @@ jobs:
           # its own ESP-IDF build is what makes it invoke ldproxy correctly.
           export RUSTC_BOOTSTRAP=1
           cargo build -Z build-std=std,panic_abort \
+            --locked \
             --no-default-features \
             --features "${{ matrix.feature }},hardware" --target "${{ matrix.target }}"

@@ -9,9 +9,14 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write
 
-# Serialize runs: the dronecan/regulatory baseline steps push to the default
-# branch. Two overlapping runs would race on those pushes (and on PRs).
+# Serialize runs: jobs open PRs against `dev` (and baseline jobs push to
+# dedicated ci/*-baseline branches). Two overlapping runs would race on
+# those branches and PRs.
+# Note: PRs opened with GITHUB_TOKEN do not trigger `pull_request` workflows,
+# so each job explicitly dispatches `pr-checks.yml` on its branch to produce
+# the required status checks on `dev`.
 concurrency:
   group: protocol-updates
   cancel-in-progress: false
@@ -24,6 +29,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: dev
 
       - name: Resolve upstream commit
         id: ref
@@ -75,10 +82,12 @@ jobs:
 
           The layout-parity tests in \`opendroneid-sys\` and the byte-exact tests in \`out-astm\` gate this PR: if the C struct layout or encoder behaviour changed, update the FFI mirror in \`external-libs/opendroneid-sys/src/lib.rs\` in this same PR."
           gh pr create \
-            --base "${{ github.event.repository.default_branch }}" \
+            --base "dev" \
             --head "${branch}" \
             --title "Sync vendored OpenDroneID to master ${short}" \
             --body "$BODY"
+          # GITHUB_TOKEN-created PRs do not trigger pull_request workflows.
+          gh workflow run pr-checks.yml --ref "${branch}"
 
   # ─── MAVLink message IDs ─────────────────────────────────────────────
   mavlink:
@@ -87,6 +96,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: dev
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -262,10 +273,12 @@ jobs:
             echo "Gated by \`cargo test -p proto-mavlink\` earlier in this workflow."
           } > /tmp/mavlink-pr-body.md
           gh pr create \
-            --base "${{ github.event.repository.default_branch }}" \
+            --base "dev" \
             --head "${branch}" \
             --title "Sync MAVLink message IDs with upstream ${short}" \
             --body-file /tmp/mavlink-pr-body.md
+          # GITHUB_TOKEN-created PRs do not trigger pull_request workflows.
+          gh workflow run pr-checks.yml --ref "${branch}"
 
   # ─── DroneCAN DSDL ───────────────────────────────────────────────────
   dronecan:
@@ -274,6 +287,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: dev
 
       - name: Ensure protocol-update label
         env:
@@ -343,6 +358,8 @@ jobs:
           PYEOF
 
       - name: Persist baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -351,18 +368,19 @@ jobs:
             echo "No baseline change"
             exit 0
           fi
+          branch="ci/dronecan-baseline"
+          git checkout -B "${branch}"
           git commit -m "chore: dronecan baseline $(date +%Y-%m-%d)"
-          target="${{ github.event.repository.default_branch }}"
-          for attempt in 1 2 3; do
-            if git pull --rebase origin "${target}" && git push origin "HEAD:${target}"; then
-              echo "baseline pushed"
-              exit 0
-            fi
-            echo "::warning::push attempt ${attempt} failed (parallel baseline job?), retrying"
-            sleep 5
-          done
-          echo "::error::could not push baseline after 3 attempts"
-          exit 1
+          git push --force origin "${branch}"
+          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q .; then
+            gh pr create \
+              --base "dev" \
+              --head "${branch}" \
+              --title "chore: dronecan baseline $(date +%Y-%m-%d)" \
+              --body "Automated DroneCAN Fix2 baseline refresh (auto-merges when required checks pass)."
+          fi
+          gh workflow run pr-checks.yml --ref "${branch}"
+          gh pr merge --auto --squash --delete-branch "${branch}"
 
       - name: Open issue
         if: steps.compare.outputs.changed == 'true'
@@ -393,6 +411,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: dev
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
@@ -485,6 +505,8 @@ jobs:
           fi
 
       - name: Persist baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -493,18 +515,19 @@ jobs:
             echo "No baseline change"
             exit 0
           fi
+          branch="ci/regulatory-baseline"
+          git checkout -B "${branch}"
           git commit -m "chore: regulatory baseline $(date +%Y-%m-%d)"
-          target="${{ github.event.repository.default_branch }}"
-          for attempt in 1 2 3; do
-            if git pull --rebase origin "$target" && git push origin "HEAD:${target}"; then
-              echo "baseline pushed"
-              exit 0
-            fi
-            echo "::warning::push attempt ${attempt} failed (parallel baseline job?), retrying"
-            sleep 5
-          done
-          echo "::error::could not push baseline after 3 attempts"
-          exit 1
+          git push --force origin "${branch}"
+          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q .; then
+            gh pr create \
+              --base "dev" \
+              --head "${branch}" \
+              --title "chore: regulatory baseline $(date +%Y-%m-%d)" \
+              --body "Automated regulatory baseline refresh (auto-merges when required checks pass)."
+          fi
+          gh workflow run pr-checks.yml --ref "${branch}"
+          gh pr merge --auto --squash --delete-branch "${branch}"
 
       - name: Open issue
         if: env.HAS_CHANGES == 'true'

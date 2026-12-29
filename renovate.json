@@ -3,11 +3,10 @@
   "extends": [
     "config:recommended",
     ":dependencyDashboard",
-    ":semanticCommits",
-    ":automergeRequireAllStatusChecks"
+    ":semanticCommits"
   ],
   "baseBranchPatterns": [
-    "main"
+    "dev"
   ],
   "minimumReleaseAge": "1 day",
   "timezone": "Europe/Rome",
