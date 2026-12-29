@@ -62,10 +62,10 @@
       "enabled": false
     },
     {
-      "description": "bsp-esp32 libc: pin esatto richiesto da newlib stat ABI e flock",
+      "description": "bsp-esp32 libc: pin esatto richiesto da newlib stat ABI e flock (= esplicito, non caret Cargo)",
       "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
       "matchPackageNames": ["libc"],
-      "allowedVersions": "0.2.189"
+      "allowedVersions": "=0.2.189"
     },
     {
       "description": "bsp-esp32 esp-idf-sys: coerente con esp-idf-svc 0.53 vendorizzato (no bump 0.39 isolati)",
