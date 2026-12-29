@@ -1,0 +1,25 @@
+name: "[repo] Dependabot Auto-Merge"
+
+# Enables GitHub native auto-merge on Dependabot PRs (security updates are
+# enabled on the repo alongside Renovate vulnerabilityAlerts). Merging still
+# happens only when the target branch ruleset's required checks pass.
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable auto-merge for Dependabot PR
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"
