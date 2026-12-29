@@ -2,6 +2,9 @@ name: "[repo] PR Checks"
 
 on:
   pull_request:
+    branches:
+      - dev
+      - main
   workflow_dispatch:
 
 permissions:
