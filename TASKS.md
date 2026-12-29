@@ -17,6 +17,7 @@
 - **PWA** (2026‑10‑30): Enabled strict TypeScript mode, added offline fallback page (`public/offline.html`), enhanced Service Worker caching, upgraded Nuxt to 4.6.3 and related dependencies. (Commit `feat(pwa): enable strict TypeScript, add offline fallback page, improve service worker`)
 - **Documentation** (2026‑10‑30): Updated `README.md` with offline support note and dependency upgrades.
 - **Dependency audit** (2026‑10‑30): Bumped `@iconify-json/lucide`, `@types/node`, `nuxt`.
+- **Renovate / CI guardrails** (2026‑12‑29): PRs target `dev` (default branch, ruleset-protected with required `App` and `Firmware` checks); `main` protected for on-request promotion and GitHub Pages deploys. Restored coherent `bsp-esp32` ESP-IDF stack (`esp-idf-sys` 0.38, vendored `esp-idf-svc` 0.53 with `bt` patch active, `esp-idf-hal` 0.47, `libc =0.2.189`) and added Renovate `packageRules` bounding `bsp-esp32` `esp-idf-*`/`libc` and disabling `pnpm-workspace.overrides` bumps. Added Dependabot native auto-merge workflow.
 
 ## In‑progress / pending tasks
 - ✅ Resolve strict‑mode TypeScript errors — `pnpm typecheck` is clean.
@@ -39,7 +40,7 @@
 - ✅ **Xtensa cross-build** – `esp32`/`esp32s3` build locally; the issue #43 link failure was not reproduced after the build fixes.
 - **Firmware deep review** – review the firmware core, protocol parsers, `out-astm`, and the `bsp-esp32` web API / FFI.
 - **ESP‑IDF 6 / `esp-idf-sys` 0.38** – address binding and opaque structs issues (issue #43).
-- **TypeScript 7 migration** – blocked for now: current `typescript-eslint` (8.71.2) rejects TS 7.0.2; remain on TS 6 until the parser supports it.
+- **TypeScript 7 migration** – blocked for now: current `typescript-eslint` (8.71.2) rejects TS 7.0.2; remain on TS 6 until the parser supports it (enforced by Renovate `allowedVersions: <7.0.0`).
 - **Docs policy** – keep `docs/` for images only; remove stale documentation links.
 - **`sdkconfig.defaults` comment** – ✅ updated to reference `SECURITY.md`.
 
