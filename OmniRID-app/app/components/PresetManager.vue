@@ -7,7 +7,17 @@ type Preset = {
   createdAt: string
 }
 
-const PRESETS_KEY = 'omnirid:presets'
+// Privacy: never store operator identity, coordinates or secrets in presets,
+// and keep the library in memory only (cleared on reload).
+const SENSITIVE_CONFIG_FIELDS = [
+  'uas_id', 'uas_id_2', 'operator_id', 'self_id_text',
+  'operator_lat', 'operator_lon', 'operator_alt',
+  'wifi_password', 'auth_private_key'
+]
+
+const sanitizeConfig = (config: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(config).filter(([key]) =>
+    !SENSITIVE_CONFIG_FIELDS.includes(key) && !key.startsWith('public_key_')))
 
 const { isEspConnected, canConfig, proxyFetch, configAuthRequired, configAuthenticated } = useEspConnection()
 const { notifyInfo, notifyError, notifyWarning } = useNotifications()
@@ -16,23 +26,7 @@ const toast = useToast()
 
 const isAuthorized = computed(() => !configAuthRequired.value || configAuthenticated.value)
 
-const loadPresets = (): Preset[] => {
-  if (!import.meta.client) return []
-  try {
-    const parsed = JSON.parse(localStorage.getItem(PRESETS_KEY) ?? '[]')
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((item): item is Preset => !!item
-      && typeof item === 'object'
-      && typeof item.id === 'string'
-      && typeof item.name === 'string'
-      && item.config !== null
-      && typeof item.config === 'object')
-  } catch {
-    return []
-  }
-}
-
-const presets = ref<Preset[]>(loadPresets())
+const presets = ref<Preset[]>([])
 const name = ref('')
 const notes = ref('')
 const capturedConfig = ref<Record<string, unknown> | null>(null)
@@ -41,19 +35,6 @@ const applyingId = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const query = ref('')
 const expandedId = ref<string | null>(null)
-
-const persist = () => {
-  if (!import.meta.client) return false
-  try {
-    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets.value))
-    return true
-  } catch {
-    const message = 'Could not save the preset library. Browser storage may be full or disabled.'
-    toast.add({ title: 'Preset not saved', description: message, icon: 'i-lucide-circle-alert', color: 'error' })
-    notifyError('Preset not saved', message)
-    return false
-  }
-}
 
 const makeId = () => typeof crypto !== 'undefined' && 'randomUUID' in crypto
   ? crypto.randomUUID()
@@ -83,7 +64,7 @@ const captureFromDevice = async () => {
   isCapturing.value = true
   try {
     const data = await proxyFetch<Record<string, unknown> | null>('api/config', { timeout: 5000 })
-    capturedConfig.value = data && typeof data === 'object' ? data : null
+    capturedConfig.value = data && typeof data === 'object' ? sanitizeConfig(data) : null
     if (!capturedConfig.value) throw new Error('Empty device configuration')
     toast.add({
       title: 'Configuration captured',
@@ -122,16 +103,12 @@ const savePreset = async () => {
     config: capturedConfig.value,
     createdAt: new Date().toISOString()
   })
-  if (!persist()) {
-    presets.value = presets.value.filter(preset => preset.name !== presetName)
-    return
-  }
   name.value = ''
   notes.value = ''
   capturedConfig.value = null
   toast.add({
     title: 'Preset saved',
-    description: `${presetName} added to the local preset library.`,
+    description: `${presetName} added for this session only (identity and secrets excluded).`,
     icon: 'i-lucide-check',
     color: 'success'
   })
@@ -184,12 +161,10 @@ const exportPreset = (preset: Preset) => {
 }
 
 const removePreset = async (preset: Preset) => {
-  const ok = await securityConfirm(`Delete the preset “${preset.name}”?\n\nThis only removes the local copy; the device is not changed.`)
+  const ok = await securityConfirm(`Delete the preset “${preset.name}”?\n\nThis only removes the session copy; the device is not changed.`)
   if (!ok) return
-  const previous = presets.value
   presets.value = presets.value.filter(item => item.id !== preset.id)
   if (expandedId.value === preset.id) expandedId.value = null
-  if (!persist()) presets.value = previous
 }
 
 const importPreset = async (event: Event) => {
@@ -201,7 +176,7 @@ const importPreset = async (event: Event) => {
     if (file.size > 256 * 1024) throw new Error('The preset file is too large (maximum 256 KB).')
     const parsed = JSON.parse(await file.text()) as Partial<Preset>
     const config = parsed.config && typeof parsed.config === 'object' && !Array.isArray(parsed.config)
-      ? parsed.config as Record<string, unknown>
+      ? sanitizeConfig(parsed.config as Record<string, unknown>)
       : null
     const presetName = typeof parsed.name === 'string' ? parsed.name.trim() : ''
     if (!config || !presetName) throw new Error('Not a valid OmniRID preset file')
@@ -214,13 +189,9 @@ const importPreset = async (event: Event) => {
       config,
       createdAt: new Date().toISOString()
     })
-    if (!persist()) {
-      presets.value = presets.value.filter(preset => preset.name !== presetName.slice(0, 60))
-      return
-    }
     toast.add({
       title: 'Preset imported',
-      description: `${presetName} imported into the local library.`,
+      description: `${presetName} imported for this session (identity and secrets excluded).`,
       icon: 'i-lucide-check',
       color: 'success'
     })
@@ -248,7 +219,7 @@ const importPreset = async (event: Event) => {
               Capture configuration
             </h3>
             <p class="mt-1 text-xs text-muted">
-              Read the current settings from the connected ESP32.
+              Read non-identifying settings from the connected ESP32. Operator ID, serial numbers, location and passwords are excluded, and presets stay in memory for this session only.
             </p>
           </div>
           <UButton

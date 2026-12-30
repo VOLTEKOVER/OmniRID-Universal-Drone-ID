@@ -135,6 +135,7 @@ const updateSimulatedDetections = () => {
 }
 
 const resolveDefaultCity = async (city: string) => {
+  if (!useExternalData().externalDataEnabled.value) return
   geocodeController?.abort()
   geocodeController = null
   cityError.value = ''
@@ -159,7 +160,7 @@ const resolveDefaultCity = async (city: string) => {
     url.searchParams.set('q', query)
     const response = await fetch(url, {
       signal: controller.signal,
-      referrerPolicy: 'strict-origin-when-cross-origin'
+      referrerPolicy: 'no-referrer'
     })
     if (!response.ok) throw new Error(`City lookup failed (HTTP ${response.status}).`)
     const results = await response.json() as GeocodingResult[]
@@ -182,8 +183,8 @@ const resolveDefaultCity = async (city: string) => {
 }
 
 watch(
-  [() => loaded.value, () => settings.value.defaultCity, deepLinkCenter],
-  ([isLoaded, city, focus]) => {
+  [() => loaded.value, deepLinkCenter],
+  ([isLoaded, focus]) => {
     if (!isLoaded) return
     if (focus) {
       geocodeController?.abort()
@@ -192,12 +193,16 @@ watch(
       cityError.value = ''
       cityCenter.value = focus
       updateSimulatedDetections()
-      return
     }
-    void resolveDefaultCity(city)
   },
   { immediate: true }
 )
+
+const locateDefaultCity = () => {
+  const { enableExternalData, externalDataEnabled } = useExternalData()
+  if (!externalDataEnabled.value) enableExternalData()
+  void resolveDefaultCity(settings.value.defaultCity)
+}
 
 watch(
   [() => settings.value.virtualNearbyDrones, () => settings.value.virtualConnection],
@@ -255,6 +260,17 @@ onBeforeUnmount(() => {
           <p v-if="cityError" class="mt-1 text-xs text-white">
             {{ cityError }}
           </p>
+          <UButton
+            v-if="settings.defaultCity"
+            size="xs"
+            color="primary"
+            variant="soft"
+            icon="i-lucide-map-pin"
+            class="pointer-events-auto mt-2"
+            :loading="resolvingCity"
+            label="Locate city (external lookup)"
+            @click="locateDefaultCity"
+          />
         </div>
       </div>
     </template>

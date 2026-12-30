@@ -7,7 +7,6 @@
 import {
   OSM_LAYER_IDS,
   OSM_LAYER_META,
-  OSM_LAYER_PREF_KEY,
   buildOverpassQuery,
   classifyOsmTags,
   type OsmLayerId
@@ -82,30 +81,7 @@ export const useOsmOverlays = () => {
   const activeIds = computed(() => OSM_LAYER_IDS.filter(id => enabled[id]))
   const activeCount = computed(() => activeIds.value.length)
 
-  const restorePrefs = () => {
-    if (!import.meta.client) return
-    try {
-      const raw = localStorage.getItem(OSM_LAYER_PREF_KEY)
-      if (!raw) return
-      const parsed = JSON.parse(raw) as Partial<Record<OsmLayerId, unknown>>
-      for (const id of OSM_LAYER_IDS) {
-        enabled[id] = parsed[id] === true
-      }
-    } catch {
-      // ignore broken preferences
-    }
-  }
-
-  const persistPrefs = () => {
-    if (!import.meta.client) return
-    try {
-      const payload: Partial<Record<OsmLayerId, boolean>> = {}
-      for (const id of OSM_LAYER_IDS) payload[id] = enabled[id]
-      localStorage.setItem(OSM_LAYER_PREF_KEY, JSON.stringify(payload))
-    } catch {
-      // storage unavailable, preferences are best-effort
-    }
-  }
+  const { externalDataEnabled } = useExternalData()
 
   const resetLayer = (id: OsmLayerId) => {
     state[id].loading = false
@@ -129,7 +105,7 @@ export const useOsmOverlays = () => {
   }
 
   const load = async (bounds: OverlayBounds, zoom: number, force = false): Promise<void> => {
-    if (!import.meta.client) return
+    if (!import.meta.client || !externalDataEnabled.value) return
 
     const active = activeIds.value
     const eligible: OsmLayerId[] = []
@@ -229,8 +205,6 @@ export const useOsmOverlays = () => {
     features,
     activeIds,
     activeCount,
-    restorePrefs,
-    persistPrefs,
     load,
     clear,
     clearAll

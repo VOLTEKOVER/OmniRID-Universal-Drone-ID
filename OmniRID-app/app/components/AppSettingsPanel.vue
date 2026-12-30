@@ -7,6 +7,8 @@ import type { VirtualConnection } from '~/composables/useAppSettings'
 withDefaults(defineProps<{ scrollClass?: string }>(), { scrollClass: 'max-h-[60vh]' })
 
 const { settings, loaded } = useAppSettings()
+const { externalDataEnabled, enableExternalData, disableExternalData, clearLocalData } = useExternalData()
+const { confirm: securityConfirm } = useSecurityConfirm()
 const defaultCityDraft = ref(settings.value.defaultCity)
 const toast = useToast()
 
@@ -32,6 +34,15 @@ const virtualConnectionOptions: { label: string, value: VirtualConnection, icon:
 const resetSettings = () => {
   settings.value = { ...defaults }
   defaultCityDraft.value = defaults.defaultCity
+}
+
+const clearAllLocalData = async () => {
+  const ok = await securityConfirm('Delete all OmniRID data stored in this browser (settings, ESP address, session token, presets, map preferences)?\n\nThe ESP32 device configuration is not changed. The app will reload.')
+  if (!ok) return
+  clearLocalData()
+  settings.value = { ...defaults }
+  defaultCityDraft.value = defaults.defaultCity
+  window.location.reload()
 }
 
 watch(loaded, (isLoaded) => {
@@ -83,11 +94,17 @@ watch(loaded, (isLoaded) => {
         </div>
       </section>
 
-      <section>
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-          Connection
-        </p>
-        <div class="mt-2 divide-y divide-default border-y border-default">
+      <section
+        aria-labelledby="devsettings-heading"
+        class="rounded-xl border border-default bg-elevated/20 p-3"
+      >
+        <div class="mb-1 flex items-center gap-2">
+          <UIcon name="i-lucide-flask-conical" class="size-3.5 text-muted" aria-hidden="true" />
+          <p id="devsettings-heading" class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+            DevSettings
+          </p>
+        </div>
+        <div class="divide-y divide-default">
           <div class="flex flex-col gap-3 py-3">
             <div>
               <p class="text-sm font-medium text-highlighted">
@@ -117,7 +134,7 @@ watch(loaded, (isLoaded) => {
                 Default map city
               </p>
               <p class="mt-0.5 text-xs text-muted">
-                Choose a city to center the dashboard and place development detections. The lookup uses OpenStreetMap Nominatim.
+                Choose a city for development detections. An external OpenStreetMap Nominatim lookup runs only when you press “Locate city” on the dashboard.
               </p>
             </div>
             <div class="flex gap-2">
@@ -145,6 +162,48 @@ watch(loaded, (isLoaded) => {
               </p>
             </div>
             <USwitch v-model="settings.virtualNearbyDrones" :disabled="settings.virtualConnection === 'off'" />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+          Privacy
+        </p>
+        <div class="mt-2 divide-y divide-default border-y border-default">
+          <div class="flex items-start justify-between gap-4 py-3">
+            <div>
+              <p class="text-sm font-medium text-highlighted">
+                Third-party services
+              </p>
+              <p class="mt-0.5 text-xs text-muted">
+                Allow map tiles, weather, ADS-B, UAS zones and elevation to contact external providers. Session only — never saved, and turned off on reload.
+              </p>
+            </div>
+            <USwitch
+              :model-value="externalDataEnabled"
+              :aria-label="externalDataEnabled ? 'Disable third-party services' : 'Enable third-party services for this session'"
+              @update:model-value="($event ? enableExternalData() : disableExternalData())"
+            />
+          </div>
+          <div class="flex items-start justify-between gap-4 py-3">
+            <div>
+              <p class="text-sm font-medium text-highlighted">
+                Clear all local data
+              </p>
+              <p class="mt-0.5 text-xs text-muted">
+                Remove all OmniRID keys from this browser (settings, ESP address, session token and preferences) and reload.
+              </p>
+            </div>
+            <UButton
+              color="error"
+              variant="soft"
+              size="xs"
+              icon="i-lucide-trash-2"
+              label="Delete data"
+              class="shrink-0"
+              @click="clearAllLocalData"
+            />
           </div>
         </div>
       </section>

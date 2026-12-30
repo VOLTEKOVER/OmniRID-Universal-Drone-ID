@@ -240,6 +240,8 @@ onMounted(async () => {
     geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
   }
 
+  const { externalDataEnabled } = useExternalData()
+
   let grid: TerrainGrid | null = null
   const groundY = (lat: number, lng: number): number => grid ? gridElevation(grid, lat, lng) : 0
   let terrainGeometry: T.BufferGeometry | null = null
@@ -481,6 +483,7 @@ onMounted(async () => {
   }
 
   const loadRadar = async () => {
+    if (!externalDataEnabled.value) return
     clearRadarGroup()
     radarTexture?.dispose()
     radarTexture = null
@@ -519,6 +522,7 @@ onMounted(async () => {
   }
 
   const loadBasemap = async () => {
+    if (!externalDataEnabled.value) return
     const request = ++basemapRequest
     const source = basemapTileSource(props.basemap, props.dark)
     let zoom = Math.min(16, source.maxZoom)
@@ -1444,9 +1448,43 @@ onMounted(async () => {
   void loadBasemap()
   void loadRadar()
 
-  const dataAbort = new AbortController()
+  let dataAbort = new AbortController()
   const stops = [
     watch(() => [props.basemap, props.dark], () => { void loadBasemap() }),
+    watch(externalDataEnabled, (allowed) => {
+      if (allowed) {
+        void loadBasemap()
+        void loadRadar()
+        void loadData()
+        return
+      }
+      dataAbort.abort()
+      basemapRequest++
+      basemapTexture?.dispose()
+      basemapTexture = null
+      basemapMeta = null
+      clearRadarGroup()
+      radarTexture?.dispose()
+      radarTexture = null
+      radarMeta = null
+      if (terrainMaterial) {
+        terrainMaterial.map = null
+        terrainMaterial.needsUpdate = true
+      }
+      if (radarMaterial) {
+        radarMaterial.map = null
+        radarMaterial.needsUpdate = true
+      }
+      grid = null
+      clearGroup(terrainGroup)
+      clearGroup(buildingGroup)
+      clearGroup(vegetationGroup)
+      treeCount.value = 0
+      buildFlatGround()
+      renderAll()
+      loading.value = false
+      warning.value = ''
+    }),
     watch(() => props.zones, renderZones, { deep: true }),
     watch(() => props.showZones, renderZones),
     watch(() => props.route, renderRoute, { deep: true }),
@@ -1544,10 +1582,20 @@ onMounted(async () => {
   }
 
   const loadData = async () => {
+    dataAbort.abort()
+    dataAbort = new AbortController()
+    const signal = dataAbort.signal
+    if (!externalDataEnabled.value) {
+      buildFlatGround()
+      renderAll()
+      loading.value = false
+      return
+    }
+    loading.value = true
     let sceneFeatures: SceneFeatures | null = null
-    const terrainPromise = fetchElevationGrid(center, SPAN_M, 8, dataAbort.signal)
+    const terrainPromise = fetchElevationGrid(center, SPAN_M, 8, signal)
       .then((data) => {
-        if (disposed) return
+        if (disposed || !externalDataEnabled.value || signal.aborted) return
         grid = data
         buildTerrain(data)
         if (sceneFeatures) {
@@ -1558,7 +1606,7 @@ onMounted(async () => {
         loading.value = false
       })
       .catch((error: unknown) => {
-        if (dataAbort.signal.aborted) return
+        if (signal.aborted) return
         warning.value = error instanceof Error
           ? `Terrain unavailable: ${error.message}`
           : 'Terrain unavailable. Using a flat ground plane.'
@@ -1571,16 +1619,16 @@ onMounted(async () => {
         renderAll()
         loading.value = false
       })
-    const featurePromise = fetchSceneFeatures(dataAbort.signal)
+    const featurePromise = fetchSceneFeatures(signal)
       .then((features) => {
+        if (disposed || !externalDataEnabled.value || signal.aborted) return
         sceneFeatures = features
-        if (disposed) return
         buildBuildings(features.buildings)
         renderVegetation(features)
         renderAll()
       })
       .catch((error: unknown) => {
-        if (dataAbort.signal.aborted) return
+        if (signal.aborted) return
         warning.value = error instanceof Error
           ? `Buildings and vegetation unavailable: ${error.message}`
           : 'Buildings and vegetation unavailable.'

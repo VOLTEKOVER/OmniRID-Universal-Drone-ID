@@ -1,4 +1,9 @@
 export default defineAppConfig({
+  // Never fetch icons from api.iconify.design at runtime (no third-party requests).
+  icon: {
+    fallbackToApi: false
+  },
+
   ui: {
     colors: {
       primary: 'blue',

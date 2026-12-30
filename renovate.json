@@ -3,11 +3,10 @@
   "extends": [
     "config:recommended",
     ":dependencyDashboard",
-    ":semanticCommits",
-    ":automergeRequireAllStatusChecks"
+    ":semanticCommits"
   ],
   "baseBranchPatterns": [
-    "main"
+    "dev"
   ],
   "minimumReleaseAge": "1 day",
   "timezone": "Europe/Rome",
@@ -51,6 +50,40 @@
       "description": "GitHub Actions: aggiorna tutte le azioni in blocco",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "TypeScript: restare su v6 finché typescript-eslint non supporta TS >=7 (TASKS.md)",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7.0.0"
+    },
+    {
+      "description": "pnpm-workspace overrides: pin manuali di sicurezza/compatibilità, non aggiornarli",
+      "matchDepTypes": ["pnpm-workspace.overrides"],
+      "enabled": false
+    },
+    {
+      "description": "bsp-esp32 libc: pin esatto richiesto da newlib stat ABI e flock (= esplicito, non caret Cargo)",
+      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
+      "matchPackageNames": ["libc"],
+      "allowedVersions": "=0.2.189"
+    },
+    {
+      "description": "bsp-esp32 esp-idf-sys: coerente con esp-idf-svc 0.53 vendorizzato (no bump 0.39 isolati)",
+      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
+      "matchPackageNames": ["esp-idf-sys"],
+      "allowedVersions": "<0.39.0"
+    },
+    {
+      "description": "bsp-esp32 esp-idf-svc: deve coincidere con vendor/esp-idf-svc (bt patch disabilitato)",
+      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
+      "matchPackageNames": ["esp-idf-svc"],
+      "allowedVersions": "<0.54.0"
+    },
+    {
+      "description": "bsp-esp32 esp-idf-hal: coerente con esp-idf-svc 0.53 vendorizzato",
+      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
+      "matchPackageNames": ["esp-idf-hal"],
+      "allowedVersions": "<0.48.0"
     }
   ]
 }

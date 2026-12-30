@@ -34,7 +34,6 @@ const ENDPOINT = 'https://avioadsb.org/v1'
 const REQUEST_TIMEOUT_MS = 20_000
 const MIN_INTERVAL_MS = 15 * 60_000
 const SERVER_COOLDOWN_MS = 10_000
-const PREF_KEY = 'omnirid:dashboard-adsb'
 const MAX_AIRCRAFT = 150
 
 export const ADSB_ATTRIBUTION = 'Data: AvioADSB (CC BY-NC 4.0)'
@@ -49,23 +48,7 @@ export const useAdsbTraffic = () => {
   let controller: AbortController | null = null
   let lastFetchAt = 0
 
-  const restorePrefs = () => {
-    if (!import.meta.client) return
-    try {
-      enabled.value = localStorage.getItem(PREF_KEY) === '1'
-    } catch {
-      // storage unavailable
-    }
-  }
-
-  const persistPrefs = () => {
-    if (!import.meta.client) return
-    try {
-      localStorage.setItem(PREF_KEY, enabled.value ? '1' : '0')
-    } catch {
-      // storage unavailable
-    }
-  }
+  const { externalDataEnabled } = useExternalData()
 
   const clear = () => {
     controller?.abort()
@@ -77,7 +60,7 @@ export const useAdsbTraffic = () => {
   }
 
   const fetchTraffic = async (center: { lat: number, lng: number }, radiusNm = 100, force = false): Promise<void> => {
-    if (!import.meta.client) return
+    if (!import.meta.client || !externalDataEnabled.value) return
     if (!Number.isFinite(center.lat) || !Number.isFinite(center.lng)) return
 
     const now = Date.now()
@@ -133,8 +116,6 @@ export const useAdsbTraffic = () => {
     error,
     aircraft,
     updatedAt,
-    restorePrefs,
-    persistPrefs,
     fetchTraffic,
     clear
   }

@@ -140,11 +140,9 @@ const MIN_UAS_ZONE_ZOOM = 9
 
 const LOCAL_JS = '/vendor/leaflet/leaflet.js'
 const LOCAL_CSS = '/vendor/leaflet/leaflet.css'
-const CDN_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-const CDN_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
 const MAX_HISTORY = 300
-const SAVED_TRAILS_KEY = 'omnirid:dashboard-trails'
-const ROUTE_PREF_KEY = 'omnirid:dashboard-route'
+
+const { externalDataEnabled } = useExternalData()
 
 interface RecordedTrail {
   key: string
@@ -230,8 +228,6 @@ const {
   error: uasZonesError,
   truncated: uasZonesTruncated,
   updatedAt: uasZonesUpdatedAt,
-  restorePrefs: restoreUasZonePrefs,
-  persistPrefs: persistUasZonePrefs,
   fetchZones: fetchUasZones,
   clear: clearUasZones
 } = useUasZones()
@@ -240,7 +236,6 @@ const uasZoneZoomHint = ref('')
 const locateError = ref('')
 const userPosition = ref<LeafletLatLng | null>(null)
 const selectedDrone = ref<NearbyDrone | null>(null)
-const seenKey = 'omnirid:nearby-seen'
 const seenSet = ref<Set<string>>(new Set())
 const isRecordingTrails = ref(false)
 const trailName = ref('')
@@ -255,8 +250,6 @@ const {
   state: osmState,
   features: osmFeatures,
   activeCount: activeOsmCount,
-  restorePrefs: restoreOsmPrefs,
-  persistPrefs: persistOsmPrefs,
   load: loadOsmOverlays,
   clear: clearOsmOverlay,
   clearAll: clearOsmOverlays
@@ -268,33 +261,9 @@ const {
   error: adsbError,
   aircraft: adsbAircraft,
   updatedAt: adsbUpdatedAt,
-  restorePrefs: restoreAdsbPrefs,
-  persistPrefs: persistAdsbPrefs,
   fetchTraffic: fetchAdsbTraffic,
   clear: clearAdsbTraffic
 } = useAdsbTraffic()
-
-const loadSeen = () => {
-  if (!import.meta.client) return
-  try {
-    const raw = localStorage.getItem(seenKey)
-    if (!raw) return
-    const arr = JSON.parse(raw) as string[]
-    if (Array.isArray(arr)) seenSet.value = new Set(arr.filter(Boolean))
-  } catch {
-    /* corrupt or unavailable storage: start with an empty set */
-    seenSet.value = new Set()
-  }
-}
-
-const saveSeen = () => {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(seenKey, JSON.stringify(Array.from(seenSet.value)))
-  } catch {
-    /* storage full or disabled; "seen" state is best-effort */
-  }
-}
 
 const droneKey = (d: NearbyDrone | null | undefined) => {
   if (!d) return ''
@@ -313,7 +282,6 @@ const findNearbyById = (id: string): NearbyDrone | undefined => {
 }
 
 onMounted(() => {
-  loadSeen()
   if (import.meta.client) {
     try {
       const checkHash = () => {
@@ -503,39 +471,16 @@ const saveRecordedTrails = () => {
     savedAt: Date.now(),
     tracks
   }
-  try {
-    const updated = [saved, ...savedTrails.value].slice(0, 50)
-    localStorage.setItem(SAVED_TRAILS_KEY, JSON.stringify(updated))
-    savedTrails.value = updated
-    trailName.value = ''
-    trailSaveError.value = ''
-    isRecordingTrails.value = false
-    recordedTracks.clear()
-  } catch (error) {
-    trailSaveError.value = error instanceof Error ? `Unable to save route: ${error.message}` : 'Unable to save route.'
-  }
-}
-
-const loadSavedTrails = () => {
-  try {
-    const raw = localStorage.getItem(SAVED_TRAILS_KEY)
-    if (!raw) return
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) throw new Error('Saved routes have an invalid format.')
-    savedTrails.value = parsed as SavedTrail[]
-  } catch (error) {
-    trailSaveError.value = error instanceof Error ? error.message : 'Unable to load saved routes.'
-  }
+  // Session-only: GPS routes are never persisted to browser storage.
+  savedTrails.value = [saved, ...savedTrails.value].slice(0, 50)
+  trailName.value = ''
+  trailSaveError.value = ''
+  isRecordingTrails.value = false
+  recordedTracks.clear()
 }
 
 const deleteSavedTrail = (id: string) => {
-  const updated = savedTrails.value.filter(trail => trail.id !== id)
-  try {
-    localStorage.setItem(SAVED_TRAILS_KEY, JSON.stringify(updated))
-    savedTrails.value = updated
-  } catch (error) {
-    trailSaveError.value = error instanceof Error ? `Unable to update saved routes: ${error.message}` : 'Unable to update saved routes.'
-  }
+  savedTrails.value = savedTrails.value.filter(trail => trail.id !== id)
 }
 
 const exportSavedTrail = (trail: SavedTrail) => {
@@ -582,11 +527,7 @@ const ensureLeaflet = (): Promise<LeafletStatic | null> => {
       try {
         if (!w.L) {
           appendStylesheet(LOCAL_CSS)
-          const localOk = await injectScript(LOCAL_JS)
-          if (!w.L && !localOk) {
-            appendStylesheet(CDN_CSS)
-            await injectScript(CDN_JS)
-          }
+          await injectScript(LOCAL_JS)
         }
         if (!w.L) {
           loadFailed.value = true
@@ -735,37 +676,6 @@ const zoomMap = (delta: number) => {
   }
   if (!map) return
   map.setZoom(Math.max(0, Math.min(22, map.getZoom() + delta)))
-}
-
-const persistRoutePrefs = () => {
-  if (!import.meta.client) return
-  try {
-    localStorage.setItem(ROUTE_PREF_KEY, JSON.stringify({
-      points: routePoints.value.map(point => ({ lat: point.lat, lng: point.lng })),
-      altitudeAgl: routeAltitudeAgl.value
-    }))
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-const loadRoutePrefs = () => {
-  if (!import.meta.client) return
-  try {
-    const raw = localStorage.getItem(ROUTE_PREF_KEY)
-    if (!raw) return
-    const parsed = JSON.parse(raw) as { points?: unknown, altitudeAgl?: unknown }
-    const points = Array.isArray(parsed.points)
-      ? parsed.points
-          .map(point => ({ lat: Number((point as Record<string, unknown>).lat), lng: Number((point as Record<string, unknown>).lng) }))
-          .filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lng) && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180)
-      : []
-    routePoints.value = points
-    const altitude = Number(parsed.altitudeAgl)
-    if (Number.isFinite(altitude)) routeAltitudeAgl.value = Math.max(0, Math.min(500, Math.round(altitude)))
-  } catch {
-    /* ignore malformed saved route */
-  }
 }
 
 const setRouteAltitude = (value: number) => {
@@ -983,10 +893,7 @@ const toggleAirspacePanel = () => {
   planningMode.value = false
   weatherPickMode.value = false
   measureMode.value = false
-  if (!showUasZones.value) {
-    showUasZones.value = true
-    persistUasZonePrefs()
-  }
+  if (!showUasZones.value) showUasZones.value = true
   void loadUasZones(true)
 }
 
@@ -1340,6 +1247,7 @@ const addTileLayer = () => {
     theMap.removeLayer(tileLayer)
     tileLayer = null
   }
+  if (!externalDataEnabled.value) return
   tileLoadFailed.value = false
   const source = tileSource()
   const layer = leaflet.tileLayer(source.url, {
@@ -1496,7 +1404,6 @@ const scheduleOsmLoad = (delay = 900) => {
 
 const toggleOsmLayer = (id: OsmLayerId) => {
   osmEnabled[id] = !osmEnabled[id]
-  persistOsmPrefs()
   if (!osmEnabled[id]) {
     removeOsmLayer(id)
     clearOsmOverlay(id)
@@ -1585,7 +1492,6 @@ const scheduleAdsbRefresh = () => {
 
 const toggleAdsb = () => {
   adsbEnabled.value = !adsbEnabled.value
-  persistAdsbPrefs()
   if (!adsbEnabled.value) {
     if (adsbFetchTimeout.value) clearTimeout(adsbFetchTimeout.value)
     adsbFetchTimeout.value = null
@@ -1612,7 +1518,7 @@ interface RainViewerPayload {
 }
 
 const loadRainRadar = async () => {
-  if (!map || !link) return
+  if (!map || !link || !externalDataEnabled.value) return
   rainController?.abort()
   rainController = null
   removeRainRadar()
@@ -1658,6 +1564,7 @@ const loadRainRadar = async () => {
 }
 
 const toggleRainRadar = () => {
+  if (!externalDataEnabled.value) return
   showRainRadar.value = !showRainRadar.value
   if (!showRainRadar.value) {
     rainController?.abort()
@@ -1836,7 +1743,6 @@ const scheduleUasZoneFetch = () => {
 
 const toggleUasZones = () => {
   showUasZones.value = !showUasZones.value
-  persistUasZonePrefs()
   if (!showUasZones.value) {
     if (uasZoneFetchTimeout.value) clearTimeout(uasZoneFetchTimeout.value)
     uasZoneFetchTimeout.value = null
@@ -1900,7 +1806,6 @@ const uasZoneUpdatedLabel = computed(() => {
 })
 
 onMounted(async () => {
-  loadSavedTrails()
   if (import.meta.server) return
   await nextTick()
   if (!mapEl.value) return
@@ -1930,10 +1835,6 @@ onMounted(async () => {
   addTileLayer()
   map.on('moveend', handleMapMoveEnd)
   map.on('click', handleMapClick as unknown as (...args: unknown[]) => void)
-  restoreUasZonePrefs()
-  restoreOsmPrefs()
-  restoreAdsbPrefs()
-  loadRoutePrefs()
   if (props.initialCenter) map.setView(props.initialCenter, props.initialZoom)
   updateMapCenter()
   renderPlanningRoute()
@@ -1944,7 +1845,7 @@ onMounted(async () => {
   if (activeOsmCount.value > 0) void refreshOsmLayers(true)
   if (adsbEnabled.value) void refreshAdsb(true)
   adsbTimer = setInterval(() => {
-    if (adsbEnabled.value) void refreshAdsb()
+    if (externalDataEnabled.value && adsbEnabled.value) void refreshAdsb()
   }, 15 * 60_000)
 })
 
@@ -2007,7 +1908,6 @@ onBeforeUnmount(() => {
   weatherMarker = null
 })
 
-watch([routePoints, routeAltitudeAgl], persistRoutePrefs, { deep: true })
 watch(routePoints, renderPlanningRoute, { deep: true })
 watch(show3DView, async (is3D) => {
   if (is3D) return
@@ -2040,8 +1940,36 @@ watch(isDark, () => {
   if (mapReady.value) addTileLayer()
 })
 watch(zoneAltitude, () => {
-  persistUasZonePrefs()
   renderUasZones()
+})
+watch(externalDataEnabled, (allowed) => {
+  if (allowed) {
+    addTileLayer()
+    if (showUasZones.value) void loadUasZones(true)
+    if (activeOsmCount.value > 0) void refreshOsmLayers(true)
+    if (adsbEnabled.value) void refreshAdsb(true)
+    if (showRainRadar.value) void loadRainRadar()
+    return
+  }
+  // Immediately stop all third-party traffic and drop overlays from memory.
+  rainController?.abort()
+  rainController = null
+  removeRainRadar()
+  showRainRadar.value = false
+  showUasZones.value = false
+  clearUasZones()
+  renderUasZones()
+  clearOsmOverlays()
+  for (const layer of osmLayers.values()) map?.removeLayer(layer)
+  osmLayers.clear()
+  for (const id of OSM_LAYER_IDS) osmEnabled[id] = false
+  adsbEnabled.value = false
+  clearAdsbTraffic()
+  removeAdsbLayers()
+  if (map && tileLayer) {
+    map.removeLayer(tileLayer)
+    tileLayer = null
+  }
 })
 
 const ownSources = computed<Array<string | Record<string, unknown>>>(() => {
@@ -2115,7 +2043,6 @@ const toggleSeen = (d: NearbyDrone | null) => {
   if (!k) return
   if (seenSet.value.has(k)) seenSet.value.delete(k)
   else seenSet.value.add(k)
-  saveSeen()
 }
 </script>
 

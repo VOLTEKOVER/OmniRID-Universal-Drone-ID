@@ -62,7 +62,8 @@ const activeCount = computed(() => props.layers.filter(layer => layer.enabled).l
       />
     </header>
 
-    <div class="min-h-0 flex-1 overflow-y-auto p-2">
+    <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+      <ExternalDataGate compact />
       <section aria-labelledby="layer-basemap">
         <h3 id="layer-basemap" class="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
           Base map
