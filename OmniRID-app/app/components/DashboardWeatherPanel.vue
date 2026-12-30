@@ -37,7 +37,6 @@ interface KpEntry {
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast'
 const KP_URL = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'
 const MET_URL = 'https://api.met.no/weatherapi/tafmetar/1.0/'
-const ICAO_PREF_KEY = 'omnirid:dashboard-metar-icao'
 const WEATHER_TTL_MS = 5 * 60_000
 const KP_TTL_MS = 15 * 60_000
 const STATION_TTL_MS = 10 * 60_000
@@ -109,6 +108,8 @@ let stationKey = ''
 let stationCacheAt = 0
 let stationController: AbortController | null = null
 let reportsController: AbortController | null = null
+
+const { externalDataEnabled } = useExternalData()
 
 const online = ref(true)
 const connection = ref<{ effectiveType?: string, downlink?: number, rtt?: number, saveData?: boolean }>({})
@@ -305,7 +306,7 @@ const latestReportLine = (text: string): string => {
 }
 
 const loadWeather = async (force = false) => {
-  if (!import.meta.client || !hasReference.value) return
+  if (!import.meta.client || !externalDataEnabled.value || !hasReference.value) return
   const point = reference.value
   const key = `${point.lat.toFixed(2)},${point.lng.toFixed(2)}`
   const now = Date.now()
@@ -347,7 +348,7 @@ const loadWeather = async (force = false) => {
 }
 
 const loadKp = async (force = false) => {
-  if (!import.meta.client) return
+  if (!import.meta.client || !externalDataEnabled.value) return
   const now = Date.now()
   if (!force && kpHistory.value.length && now - kpCacheAt < KP_TTL_MS) return
 
@@ -394,6 +395,7 @@ const haversine = (aLat: number, aLng: number, bLat: number, bLng: number): numb
 }
 
 const loadReports = async (icao: string) => {
+  if (!externalDataEnabled.value) return
   reportsController?.abort()
   const abort = new AbortController()
   reportsController = abort
@@ -426,7 +428,7 @@ const loadReports = async (icao: string) => {
 }
 
 const detectStation = async (): Promise<string> => {
-  if (!hasReference.value) return ''
+  if (!externalDataEnabled.value || !hasReference.value) return ''
   const point = reference.value
   const key = `${point.lat.toFixed(1)},${point.lng.toFixed(1)}`
   if (key === stationKey && Date.now() - stationCacheAt < STATION_TTL_MS) {
@@ -494,11 +496,6 @@ const applyIcao = () => {
     return
   }
   manualIcao.value = code
-  try {
-    localStorage.setItem(ICAO_PREF_KEY, code)
-  } catch {
-    // storage unavailable
-  }
   stationError.value = ''
   stationKey = ''
   stationCacheAt = 0
@@ -511,11 +508,6 @@ const useAutoStation = () => {
   icaoInput.value = ''
   stationKey = ''
   stationCacheAt = 0
-  try {
-    localStorage.removeItem(ICAO_PREF_KEY)
-  } catch {
-    // storage unavailable
-  }
   void loadStation(true)
 }
 
@@ -527,16 +519,6 @@ const refreshAll = (force = true) => {
 }
 
 onMounted(() => {
-  try {
-    const stored = localStorage.getItem(ICAO_PREF_KEY)
-    if (stored && /^[A-Z0-9]{4}$/.test(stored)) {
-      manualIcao.value = stored
-      icaoInput.value = stored
-    }
-  } catch {
-    // storage unavailable
-  }
-
   window.addEventListener('online', refreshNetwork)
   window.addEventListener('offline', refreshNetwork)
   refreshNetwork()
@@ -544,17 +526,39 @@ onMounted(() => {
   clockTimer = setInterval(() => {
     now.value = new Date()
   }, 60_000)
-  weatherTimer = setInterval(() => refreshAll(true), 10 * 60_000)
+  weatherTimer = setInterval(() => {
+    if (externalDataEnabled.value) refreshAll(true)
+  }, 10 * 60_000)
 })
 
 watch(refKey, () => {
-  if (!hasReference.value) return
+  if (!externalDataEnabled.value || !hasReference.value) return
   void loadWeather(false)
-  if (!manualIcao.value) {
-    stationKey = ''
-    stationCacheAt = 0
-    void loadStation(true)
+})
+
+watch(externalDataEnabled, (allowed) => {
+  if (allowed) {
+    refreshAll(true)
+    return
   }
+  weatherController?.abort()
+  kpController?.abort()
+  stationController?.abort()
+  reportsController?.abort()
+  weatherController = null
+  kpController = null
+  stationController = null
+  reportsController = null
+  weather.value = null
+  weatherUpdatedAt.value = null
+  kpHistory.value = []
+  kpUpdatedAt.value = null
+  stationIcao.value = ''
+  metar.value = ''
+  taf.value = ''
+  weatherLoading.value = false
+  kpLoading.value = false
+  stationLoading.value = false
 })
 
 onBeforeUnmount(() => {
@@ -622,6 +626,7 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 text-xs">
+      <ExternalDataGate compact />
       <p class="text-[10px] leading-4 text-muted">
         Conditions at the {{ pointLabel }} · {{ reference.lat.toFixed(4) }}, {{ reference.lng.toFixed(4) }} · updated {{ formatTime(weatherUpdatedAt) || '—' }}
       </p>

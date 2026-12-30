@@ -170,6 +170,7 @@ const maxUpperLabel = computed(() => {
     </header>
 
     <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+      <ExternalDataGate compact />
       <div class="flex items-start gap-2 rounded-lg border border-default bg-elevated/20 p-2">
         <UIcon
           :name="airspaceStatus.icon"

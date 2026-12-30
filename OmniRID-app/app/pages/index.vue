@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { appRepoUrl, appSoftwareStatusUrl, appVersion, assetUrl } from '~/config/app'
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 
 // Partner logos come with their own intended background: ArduPilot is light on
 // dark, Betaflight/INAV are dark on light. Each logo gets a fixed tile so it
@@ -43,10 +43,12 @@ interface ChangelogEntry {
   title: string
   items: string[]
 }
+const { externalDataEnabled, enableExternalData } = useExternalData()
+
 const changelog = ref<ChangelogEntry[]>([])
 const pendingTasks = ref<string[]>([])
-const changelogLoading = ref(true)
-const tasksLoading = ref(true)
+const changelogLoading = ref(false)
+const tasksLoading = ref(false)
 const changelogUnavailable = ref(false)
 const tasksUnavailable = ref(false)
 
@@ -92,10 +94,16 @@ async function loadPendingTasks() {
   }
 }
 
-onMounted(() => {
-  loadChangelog()
-  loadPendingTasks()
+watch(externalDataEnabled, (allowed) => {
+  if (allowed) {
+    if (!changelog.value.length && !changelogUnavailable.value) void loadChangelog()
+    if (!pendingTasks.value.length && !tasksUnavailable.value) void loadPendingTasks()
+  }
 })
+
+const loadProjectStatus = () => {
+  enableExternalData()
+}
 </script>
 
 <template>
@@ -315,6 +323,19 @@ onMounted(() => {
               </template>
             </ClientOnly>
           </section>
+
+          <div v-if="!externalDataEnabled" class="mb-6">
+            <ExternalDataGate />
+            <UButton
+              class="mt-2"
+              size="sm"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-refresh-cw"
+              label="Load changelog & roadmap from GitHub"
+              @click="loadProjectStatus"
+            />
+          </div>
 
           <div class="grid gap-10 lg:grid-cols-2">
             <section>
