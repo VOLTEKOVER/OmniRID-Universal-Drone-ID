@@ -5,7 +5,6 @@
  * only request a reasonably small viewport (the map enforces a minimum zoom).
  */
 import {
-  UAS_ALTITUDE_BANDS,
   UAS_ZONE_API_KEY,
   UAS_ZONE_ENDPOINT,
   filterZonesByAltitude,
@@ -21,8 +20,6 @@ export interface UasZoneBounds {
   maxLon: number
 }
 
-const PREF_ENABLED = 'omnirid:uas-zones-enabled'
-const PREF_ALTITUDE = 'omnirid:uas-zones-altitude'
 const CACHE_TTL_MS = 60_000
 const MAX_ZONES = 200
 
@@ -41,29 +38,10 @@ export const useUasZones = () => {
 
   const visibleZones = computed(() => filterZonesByAltitude(zones.value, altitudeBand.value))
 
-  const restorePrefs = () => {
-    if (!import.meta.client) return
-    try {
-      enabled.value = localStorage.getItem(PREF_ENABLED) === '1'
-      const raw = Number(localStorage.getItem(PREF_ALTITUDE))
-      if (UAS_ALTITUDE_BANDS.includes(raw as UasAltitudeBand)) altitudeBand.value = raw as UasAltitudeBand
-    } catch {
-      /* storage unavailable, keep defaults */
-    }
-  }
-
-  const persistPrefs = () => {
-    if (!import.meta.client) return
-    try {
-      localStorage.setItem(PREF_ENABLED, enabled.value ? '1' : '0')
-      localStorage.setItem(PREF_ALTITUDE, String(altitudeBand.value))
-    } catch {
-      /* storage unavailable, preferences are best-effort */
-    }
-  }
+  const { externalDataEnabled } = useExternalData()
 
   const fetchZones = async (bounds: UasZoneBounds, force = false): Promise<void> => {
-    if (!import.meta.client) return
+    if (!import.meta.client || !externalDataEnabled.value) return
     const key = [bounds.minLat, bounds.minLon, bounds.maxLat, bounds.maxLon]
       .map(value => value.toFixed(3))
       .join(',')
@@ -130,8 +108,6 @@ export const useUasZones = () => {
     error,
     truncated,
     updatedAt,
-    restorePrefs,
-    persistPrefs,
     fetchZones,
     clear
   }

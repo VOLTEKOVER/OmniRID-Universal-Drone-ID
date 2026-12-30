@@ -272,8 +272,6 @@ export const airspaceColor = (tags: Record<string, string>): string => {
   }
 }
 
-export const OSM_LAYER_PREF_KEY = 'omnirid:dashboard-osm-layers'
-
 export interface MapLayerControl {
   id: string
   group: MapLayerGroupId

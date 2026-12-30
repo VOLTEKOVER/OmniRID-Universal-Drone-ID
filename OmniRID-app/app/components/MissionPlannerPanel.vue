@@ -30,6 +30,8 @@ const CHART_WIDTH = 360
 const CHART_HEIGHT = 156
 const PADDING = { left: 38, right: 10, top: 12, bottom: 24 }
 
+const { externalDataEnabled } = useExternalData()
+
 const profile = ref<TerrainSample[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -125,7 +127,7 @@ const requestProfile = () => {
   controller = null
   profile.value = []
   error.value = ''
-  if (!hasRoute.value) {
+  if (!hasRoute.value || !externalDataEnabled.value) {
     loading.value = false
     return
   }
@@ -153,7 +155,7 @@ const requestProfile = () => {
   }, 350)
 }
 
-watch([() => props.points, refreshTick], requestProfile, { deep: true, immediate: true })
+watch([() => props.points, refreshTick, externalDataEnabled], requestProfile, { deep: true, immediate: true })
 
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
@@ -202,6 +204,7 @@ const retry = () => {
     </header>
 
     <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+      <ExternalDataGate compact />
       <div class="flex flex-wrap items-center gap-1">
         <UButton
           size="xs"
