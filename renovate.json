@@ -6,7 +6,9 @@
 
 "enabledManagers": [ "npm", "cargo", "github-actions" ],
 
-"dependencyDashboard": true,
+"dependencyDashboard": {
+    "enabled": true
+  },
 
 "timezone": "Europe/Rome",
 
