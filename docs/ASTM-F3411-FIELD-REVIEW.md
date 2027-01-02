@@ -43,13 +43,85 @@ None: `ua_type_2` now uses the full `UA_TYPES` list, and the decorative `target_
 
 ### 2.2 User fields present outside the ASTM master table
 
-These are not ASTM messages, but are required by the device:
+These are not ASTM messages, but are required by the device. The lists below enumerate the configuration fields currently supported by the app (UI name → config key).
 
-| Page | Fields | Status |
+| Page | Fields (config key) | Status |
 |---|---|---|
-| `/tx/nation-standard-transmission` | region, WiFi Beacon/NAN/BLE4/BLE5, WiFi channel, power levels, rates | ✅ |
-| `/tx/hardware` | FC protocol, baud rate, UART, pins, MAVLink USB, SysID, DroneCAN, LED, OTA, boot delay, options, **AP SSID/password and web server** | ✅ |
-| `/tx/security` | lock level, 5 public keys, **Ed25519 private key**, app password | ✅ |
+| `/tx/identity` | Don't save Basic ID to NVS (`options` bit `noSaveBasicId`), Identity ready gate (`options` bit `identityGate`) | ✅ |
+| `/tx/nation-standard-transmission` | Region (`region`), WiFi Beacon (`tx_modes` bit), WiFi NAN (`tx_modes` bit), BLE 4.0 (`tx_modes` bit), BLE 5.0 Long Range (`tx_modes` bit), Broadcast without GPS (`bcast_powerup`), WiFi channel (`wifi_channel`), WiFi power dBm (`wifi_power_dbm`), BLE 4.0 power dBm (`ble4_power_dbm`), BLE 5.0 power dBm (`ble5_power_dbm`), WiFi Beacon rate Hz (`wifi_bcn_rate_hz`), WiFi NAN rate Hz (`wifi_nan_rate_hz`), BLE 4.0 rate Hz (`ble4_rate_hz`), BLE 5.0 rate Hz (`ble5_rate_hz`) | ✅ |
+| `/tx/hardware` | FC protocol (`protocol`), UART baud rate (`baud_rate`), UART port (`uart_port`), TX pin (`tx_pin`), RX pin (`rx_pin`), MAVLink over USB (`mavlink_usb_enable`), MAVLink SysID (`mavlink_sysid`), MAVLink arm status gate (`options` bit `mavlinkArmGate`), MAVLink operator location loop (`options` bit `mavlinkOpLoc`), DroneCAN RX pin (`dronecan_rx_gpio`), DroneCAN TX pin (`dronecan_tx_gpio`), CAN bitrate (`dronecan_bitrate`), AP SSID (`wifi_ssid`), AP password (`wifi_password`), Web server (`webserver_en`), Red LED (`led_r_gpio`), Green LED (`led_g_gpio`), Blue LED (`led_b_gpio`), OTA trigger pin (`ota_trigger_gpio`), Startup delay ms (`start_delay_ms`), Print MAVLink RID messages (`options` bit `printMavlinkRid`), Force ARM OK (`options` bit `forceArm`), Demo mode / simulated GPS patrol (`options` bit `demoMode`), Kalman filter GPS smoothing (`options` bit `kalman`) | ✅ |
+| `/tx/security` | Lock Level (`lock_level`), Public key 1–5 (`public_key_1`..`public_key_5`), Ed25519 auth on transmitted IDs (`options` bit `ed25519Auth`), Ed25519 private key PEM (`auth_private_key`), App connection password (`app_pass`, set via `/api/app/auth/set`, not read back) | ✅ |
+
+### 2.3 Complete app-supported config field inventory
+
+Complete list of device configuration fields currently supported by the app (all pages), with their config/NVS key and type.
+
+| Page | Field (UI) | Key | Type / values | Notes |
+|---|---|---|---|---|
+| Identity | UAS ID | `uas_id` | string, max 20 | Basic ID instance 1 |
+| Identity | ID type | `id_type` | 1=Serial, 2=CAA Registration, 3=UTM UUID, 4=Session ID |  |
+| Identity | UA type | `ua_type` | 0–15 (`UA_TYPES`) |  |
+| Identity | Operator ID | `operator_id` | string, max 20 |  |
+| Identity | Self-ID text | `self_id_text` | string, max 23 |  |
+| Identity | Self-ID description type | `self_id_desc_type` | 0=Text, 1=Emergency, 2=Extended status |  |
+| Identity | Operator latitude | `operator_lat` | double | 0/0 = broadcast drone position |
+| Identity | Operator longitude | `operator_lon` | double |  |
+| Identity | Operator altitude (m) | `operator_alt` | float |  |
+| Identity | Classification region | `classification_type` | 0=Undeclared, 1=European Union (EASA) |  |
+| Identity | UA category | `ua_category` | 0=Undeclared, 1=Open, 2=Specific, 3=Certified |  |
+| Identity | UA class | `ua_class` | 0=Undeclared, 1=C0 … 7=C6 |  |
+| Identity | Area count | `area_count` | uint32 |  |
+| Identity | Area radius (m) | `area_radius` | uint32, 0–2550 |  |
+| Identity | Area ceiling (m) | `area_ceiling` | float, −1000…31767.5 |  |
+| Identity | Area floor (m) | `area_floor` | float, −1000…31767.5 |  |
+| Identity | UAS ID 2 | `uas_id_2` | string, max 20 | Basic ID instance 2 |
+| Identity | ID type 2 | `id_type_2` | 0=None, 1–4 as ID type |  |
+| Identity | UA type 2 | `ua_type_2` | 0–15 (`UA_TYPES`) |  |
+| Identity | Don't save Basic ID to NVS | `options` bit 2 (`noSaveBasicId`) | bool |  |
+| Identity | Identity ready gate | `options` bit 256 (`identityGate`) | bool |  |
+| Nation / Transmission | Region | `region` | auto/EUR/FAA/JPN/SGP/KOR/CHN/CAN/AUS/BRA/NZL |  |
+| Nation / Transmission | WiFi Beacon | `tx_modes` bit 1 | bool |  |
+| Nation / Transmission | WiFi NAN | `tx_modes` bit 2 | bool |  |
+| Nation / Transmission | BLE 4.0 | `tx_modes` bit 4 | bool |  |
+| Nation / Transmission | BLE 5.0 Long Range | `tx_modes` bit 8 | bool | Requires BLE 4.0 + supported chip |
+| Nation / Transmission | Broadcast without GPS | `bcast_powerup` | 0/1 |  |
+| Nation / Transmission | WiFi channel | `wifi_channel` | 1–13 |  |
+| Nation / Transmission | WiFi power (dBm) | `wifi_power_dbm` | 2–20 |  |
+| Nation / Transmission | BLE 4.0 power (dBm) | `ble4_power_dbm` | −27…18 |  |
+| Nation / Transmission | BLE 5.0 power (dBm) | `ble5_power_dbm` | −27…18 |  |
+| Nation / Transmission | WiFi Beacon rate (Hz) | `wifi_bcn_rate_hz` | 0–5 |  |
+| Nation / Transmission | WiFi NAN rate (Hz) | `wifi_nan_rate_hz` | 0–5 |  |
+| Nation / Transmission | BLE 4.0 rate (Hz) | `ble4_rate_hz` | 0–5 |  |
+| Nation / Transmission | BLE 5.0 rate (Hz) | `ble5_rate_hz` | 0–5 |  |
+| Hardware | FC protocol | `protocol` | 255=Auto, 1=MAVLink, 2=MSP, 3=NMEA, 4=None |  |
+| Hardware | UART baud rate | `baud_rate` | 9600…921600 |  |
+| Hardware | UART port | `uart_port` | 0–2 |  |
+| Hardware | TX pin | `tx_pin` | GPIO / −1 |  |
+| Hardware | RX pin | `rx_pin` | GPIO / −1 |  |
+| Hardware | MAVLink over USB | `mavlink_usb_enable` | 0/1 | ESP32-S3/C6 |
+| Hardware | MAVLink SysID | `mavlink_sysid` | 0–254 | 0 = auto-detect |
+| Hardware | MAVLink arm status gate | `options` bit 64 (`mavlinkArmGate`) | bool |  |
+| Hardware | MAVLink operator location loop | `options` bit 128 (`mavlinkOpLoc`) | bool |  |
+| Hardware | DroneCAN RX pin | `dronecan_rx_gpio` | GPIO / −1 |  |
+| Hardware | DroneCAN TX pin | `dronecan_tx_gpio` | GPIO / −1 |  |
+| Hardware | CAN bitrate | `dronecan_bitrate` | 125000/250000/500000/1000000 |  |
+| Hardware | AP SSID | `wifi_ssid` | string, 1–32 |  |
+| Hardware | AP password | `wifi_password` | string, 0 or 8–32 | Empty = open network |
+| Hardware | Web server | `webserver_en` | 0/1 |  |
+| Hardware | Red LED | `led_r_gpio` | GPIO / −1 |  |
+| Hardware | Green LED | `led_g_gpio` | GPIO / −1 |  |
+| Hardware | Blue LED | `led_b_gpio` | GPIO / −1 |  |
+| Hardware | OTA trigger pin | `ota_trigger_gpio` | GPIO / −1 |  |
+| Hardware | Startup delay (ms) | `start_delay_ms` | 0–30000 |  |
+| Hardware | Print MAVLink RID messages | `options` bit 4 (`printMavlinkRid`) | bool |  |
+| Hardware | Force ARM OK | `options` bit 1 (`forceArm`) | bool | Test only |
+| Hardware | Demo mode (simulated GPS patrol) | `options` bit 8 (`demoMode`) | bool |  |
+| Hardware | Kalman filter (GPS smoothing) | `options` bit 16 (`kalman`) | bool |  |
+| Security | Lock Level | `lock_level` | 0=Normal, 1=Locked, 2=eFuse permanent |  |
+| Security | Public key 1–5 | `public_key_1`..`public_key_5` | string, max 512 | Ed25519 verify keys |
+| Security | Ed25519 auth on transmitted IDs | `options` bit 32 (`ed25519Auth`) | bool |  |
+| Security | Ed25519 private key (PEM) | `auth_private_key` | string, max 512 | Write-only; not read back |
+| Security | App connection password | `app_pass` | string | Set via app auth API; not part of `/api/config` |
 
 ## 3. Automatic/generated fields — review
 
