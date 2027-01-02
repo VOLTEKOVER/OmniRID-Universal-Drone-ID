@@ -1,89 +1,228 @@
+{ "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+
+"extends": [ "config:recommended", ":dependencyDashboard", ":semanticCommits" ],
+
+"baseBranchPatterns": [ "dev" ],
+
+"enabledManagers": [ "npm", "cargo", "github-actions" ],
+
+"dependencyDashboard": true,
+
+"timezone": "Europe/Rome",
+
+"schedule": [ "before 6am on Monday" ],
+
+"minimumReleaseAge": "1 day",
+
+"labels": [ "dependencies" ],
+
+"rangeStrategy": "auto",
+
+"rebaseWhen": "behind-base-branch",
+
+"prConcurrentLimit": 5, "prHourlyLimit": 2,
+
+"separateMajorMinor": true, "separateMultipleMajor": true,
+
+"automerge": false,
+
+"platformAutomerge": true, "automergeType": "pr",
+
+"vulnerabilityAlerts": { "schedule": [ "at any time" ], "dependencyDashboardApproval": false, "minimumReleaseAge": null, "labels": [ "dependencies", "security" ] },
+
+"lockFileMaintenance": { "enabled": true, "schedule": [ "before 6am on Monday" ], "automerge": true },
+
+"packageRules": [
+
 {
-  "$schema": "https://renovatebot.com",
-  "extends": [
-    "config:recommended",
-    ":dependencyDashboard",
-    ":semanticCommits"
+  "description": "OmniRID-app: group non-major pnpm updates",
+  "matchManagers": [
+    "npm"
   ],
-  "baseBranchPatterns": [
-    "dev"
+  "matchFileNames": [
+    "OmniRID-app/**"
   ],
-  "minimumReleaseAge": "1 day",
-  "timezone": "Europe/Rome",
-  "schedule": ["before 6am on Monday"],
-  "automerge": true,
-  "automergeType": "pr",
-  "platformAutomerge": true,
-  "vulnerabilityAlerts": {
-    "enabled": true,
-    "schedule": ["at any time"],
-    "automerge": true
-  },
-  "lockFileMaintenance": {
-    "enabled": true,
-    "schedule": ["before 6am on Monday"],
-    "automerge": true
-  },
-  "packageRules": [
-    {
-      "description": "OmniRID-app (pnpm): raggruppa tutto in una PR settimanale",
-      "matchFileNames": ["OmniRID-app/**"],
-      "groupName": "OmniRID-app dependencies"
-    },
-    {
-      "description": "OmniRID-firmware (Rust): raggruppa i crate standard",
-      "matchFileNames": ["OmniRID-firmware/**"],
-      "groupName": "OmniRID-firmware dependencies",
-      "matchPackageNames": [
-        "!/^esp-idf-/",
-        "!/^embedded-/",
-        "!/^esp-/"
-      ]
-    },
-    {
-      "description": "SDK ESP32 / Embedded: PR separate per isolare eventuali errori di compilazione",
-      "matchFileNames": ["OmniRID-firmware/**"],
-      "matchPackageNames": ["/^esp-idf-/", "/^embedded-/", "/^esp-/"],
-      "groupName": null
-    },
-    {
-      "description": "GitHub Actions: aggiorna tutte le azioni in blocco",
-      "matchManagers": ["github-actions"],
-      "groupName": "GitHub Actions"
-    },
-    {
-      "description": "TypeScript: restare su v6 finché typescript-eslint non supporta TS >=7 (TASKS.md)",
-      "matchPackageNames": ["typescript"],
-      "allowedVersions": "<7.0.0"
-    },
-    {
-      "description": "pnpm-workspace overrides: pin manuali di sicurezza/compatibilità, non aggiornarli",
-      "matchDepTypes": ["pnpm-workspace.overrides"],
-      "enabled": false
-    },
-    {
-      "description": "bsp-esp32 libc: pin esatto richiesto da newlib stat ABI e flock (= esplicito, non caret Cargo)",
-      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
-      "matchPackageNames": ["libc"],
-      "allowedVersions": "=0.2.189"
-    },
-    {
-      "description": "bsp-esp32 esp-idf-sys: coerente con esp-idf-svc 0.53 vendorizzato (no bump 0.39 isolati)",
-      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
-      "matchPackageNames": ["esp-idf-sys"],
-      "allowedVersions": "<0.39.0"
-    },
-    {
-      "description": "bsp-esp32 esp-idf-svc: deve coincidere con vendor/esp-idf-svc (bt patch disabilitato)",
-      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
-      "matchPackageNames": ["esp-idf-svc"],
-      "allowedVersions": "<0.54.0"
-    },
-    {
-      "description": "bsp-esp32 esp-idf-hal: coerente con esp-idf-svc 0.53 vendorizzato",
-      "matchFileNames": ["OmniRID-firmware/hardware/bsp-esp32/**"],
-      "matchPackageNames": ["esp-idf-hal"],
-      "allowedVersions": "<0.48.0"
-    }
-  ]
+  "matchUpdateTypes": [
+    "minor",
+    "patch"
+  ],
+  "groupName": "OmniRID-app dependencies"
+},
+
+{
+  "description": "OmniRID-app: keep major updates separate",
+  "matchManagers": [
+    "npm"
+  ],
+  "matchFileNames": [
+    "OmniRID-app/**"
+  ],
+  "matchUpdateTypes": [
+    "major"
+  ],
+  "groupName": null,
+  "automerge": false
+},
+
+{
+  "description": "OmniRID-firmware: group standard Rust updates",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/**"
+  ],
+  "matchPackageNames": [
+    "!/^esp-idf-/",
+    "!/^embedded-/",
+    "!/^esp-/"
+  ],
+  "matchUpdateTypes": [
+    "minor",
+    "patch"
+  ],
+  "groupName": "OmniRID-firmware dependencies",
+  "automerge": false
+},
+
+{
+  "description": "OmniRID-firmware: keep major updates separate",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/**"
+  ],
+  "matchUpdateTypes": [
+    "major"
+  ],
+  "groupName": null,
+  "automerge": false
+},
+
+{
+  "description": "ESP32 and embedded SDK: separate updates",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/**"
+  ],
+  "matchPackageNames": [
+    "/^esp-idf-/",
+    "/^embedded-/",
+    "/^esp-/"
+  ],
+  "groupName": null,
+  "automerge": false
+},
+
+{
+  "description": "GitHub Actions: group non-major updates",
+  "matchManagers": [
+    "github-actions"
+  ],
+  "matchUpdateTypes": [
+    "minor",
+    "patch"
+  ],
+  "groupName": "GitHub Actions"
+},
+
+{
+  "description": "GitHub Actions: keep major updates separate",
+  "matchManagers": [
+    "github-actions"
+  ],
+  "matchUpdateTypes": [
+    "major"
+  ],
+  "groupName": null,
+  "automerge": false
+},
+
+{
+  "description": "TypeScript: stay below version 7",
+  "matchManagers": [
+    "npm"
+  ],
+  "matchPackageNames": [
+    "typescript"
+  ],
+  "allowedVersions": "<7.0.0",
+  "automerge": false
+},
+
+{
+  "description": "Do not modify manually maintained pnpm workspace overrides",
+  "matchManagers": [
+    "npm"
+  ],
+  "matchDepTypes": [
+    "pnpm-workspace.overrides"
+  ],
+  "enabled": false
+},
+
+{
+  "description": "bsp-esp32 libc: exact ABI compatibility pin",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/hardware/bsp-esp32/**"
+  ],
+  "matchPackageNames": [
+    "libc"
+  ],
+  "allowedVersions": "=0.2.189",
+  "automerge": false
+},
+
+{
+  "description": "bsp-esp32 esp-idf-sys: keep compatible with vendored SDK",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/hardware/bsp-esp32/**"
+  ],
+  "matchPackageNames": [
+    "esp-idf-sys"
+  ],
+  "allowedVersions": "<0.39.0",
+  "automerge": false
+},
+
+{
+  "description": "bsp-esp32 esp-idf-svc: keep compatible with vendored 0.53",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/hardware/bsp-esp32/**"
+  ],
+  "matchPackageNames": [
+    "esp-idf-svc"
+  ],
+  "allowedVersions": "<0.54.0",
+  "automerge": false
+},
+
+{
+  "description": "bsp-esp32 esp-idf-hal: keep compatible with vendored SDK",
+  "matchManagers": [
+    "cargo"
+  ],
+  "matchFileNames": [
+    "OmniRID-firmware/hardware/bsp-esp32/**"
+  ],
+  "matchPackageNames": [
+    "esp-idf-hal"
+  ],
+  "allowedVersions": "<0.48.0",
+  "automerge": false
 }
+
+
+] }
