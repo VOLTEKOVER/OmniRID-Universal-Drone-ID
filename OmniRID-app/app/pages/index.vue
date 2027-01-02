@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { appRepoUrl, appSoftwareStatusUrl, appVersion, assetUrl } from '~/config/app'
-import { ref } from 'vue'
+import { appDefaultBranch, appRepoUrl, appSoftwareStatusUrl, appVersion, assetUrl } from '~/config/app'
+import { ref, onMounted } from 'vue'
 
 // Partner logos come with their own intended background: ArduPilot is light on
 // dark, Betaflight/INAV are dark on light. Each logo gets a fixed tile so it
@@ -43,18 +43,16 @@ interface ChangelogEntry {
   title: string
   items: string[]
 }
-const { externalDataEnabled, enableExternalData } = useExternalData()
-
 const changelog = ref<ChangelogEntry[]>([])
 const pendingTasks = ref<string[]>([])
-const changelogLoading = ref(false)
-const tasksLoading = ref(false)
+const changelogLoading = ref(true)
+const tasksLoading = ref(true)
 const changelogUnavailable = ref(false)
 const tasksUnavailable = ref(false)
 
 async function loadChangelog() {
   try {
-    const raw = await $fetch<string>('https://raw.githubusercontent.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/omnirid-webapp-pwa/CHANGELOG.md')
+    const raw = await $fetch<string>(`https://raw.githubusercontent.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/${appDefaultBranch}/CHANGELOG.md`)
     const entries: ChangelogEntry[] = []
     const sectionRegex = /## \[(\d{4}‑\d{2}‑\d{2})\] – "(.*?)"([\s\S]*?)(?=## |$)/g
     let match
@@ -77,7 +75,7 @@ async function loadChangelog() {
 
 async function loadPendingTasks() {
   try {
-    const raw = await $fetch<string>('https://raw.githubusercontent.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/omnirid-webapp-pwa/TASKS.md')
+    const raw = await $fetch<string>(`https://raw.githubusercontent.com/VOLTEKOVER/OmniRID-Universal-Drone-ID/${appDefaultBranch}/TASKS.md`)
     const pending = raw.match(/## In‑progress \/ pending tasks([\s\S]*?)(?:\n##|$)/)
     if (pending && pending[1]) {
       const tasks = pending[1].split('\n')
@@ -94,16 +92,10 @@ async function loadPendingTasks() {
   }
 }
 
-watch(externalDataEnabled, (allowed) => {
-  if (allowed) {
-    if (!changelog.value.length && !changelogUnavailable.value) void loadChangelog()
-    if (!pendingTasks.value.length && !tasksUnavailable.value) void loadPendingTasks()
-  }
+onMounted(() => {
+  loadChangelog()
+  loadPendingTasks()
 })
-
-const loadProjectStatus = () => {
-  enableExternalData()
-}
 </script>
 
 <template>
@@ -324,19 +316,6 @@ const loadProjectStatus = () => {
             </ClientOnly>
           </section>
 
-          <div v-if="!externalDataEnabled" class="mb-6">
-            <ExternalDataGate />
-            <UButton
-              class="mt-2"
-              size="sm"
-              color="warning"
-              variant="soft"
-              icon="i-lucide-refresh-cw"
-              label="Load changelog & roadmap from GitHub"
-              @click="loadProjectStatus"
-            />
-          </div>
-
           <div class="grid gap-10 lg:grid-cols-2">
             <section>
               <div class="mb-4 flex items-center gap-3">
@@ -364,7 +343,7 @@ const loadProjectStatus = () => {
               <p v-else-if="changelogUnavailable" class="rounded-xl border border-default p-4 text-sm text-muted">
                 Changelog is temporarily unavailable.
                 <UButton
-                  :to="`${appRepoUrl}/blob/omnirid-webapp-pwa/CHANGELOG.md`"
+                  :to="`${appRepoUrl}/blob/${appDefaultBranch}/CHANGELOG.md`"
                   target="_blank"
                   color="primary"
                   variant="link"
