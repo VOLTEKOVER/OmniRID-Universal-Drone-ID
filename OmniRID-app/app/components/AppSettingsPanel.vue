@@ -94,11 +94,17 @@ watch(loaded, (isLoaded) => {
         </div>
       </section>
 
-      <section>
-        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-          Connection
-        </p>
-        <div class="mt-2 divide-y divide-default border-y border-default">
+      <section
+        aria-labelledby="devsettings-heading"
+        class="rounded-xl border border-default bg-elevated/20 p-3"
+      >
+        <div class="mb-1 flex items-center gap-2">
+          <UIcon name="i-lucide-flask-conical" class="size-3.5 text-muted" aria-hidden="true" />
+          <p id="devsettings-heading" class="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
+            DevSettings
+          </p>
+        </div>
+        <div class="divide-y divide-default">
           <div class="flex flex-col gap-3 py-3">
             <div>
               <p class="text-sm font-medium text-highlighted">
