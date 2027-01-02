@@ -16,6 +16,7 @@ interface GeocodingResult {
 }
 
 const { settings, loaded } = useAppSettings()
+const { externalDataEnabled } = useExternalData()
 const route = useRoute()
 const { configAuthenticated } = useEspConnection()
 const { status: telemetryStatus } = useTelemetry()
@@ -246,6 +247,12 @@ onBeforeUnmount(() => {
             </div>
           </template>
         </ClientOnly>
+        <div
+          v-if="!externalDataEnabled"
+          class="absolute left-3 top-3 z-[1001] max-w-[min(34rem,calc(100vw-2rem))]"
+        >
+          <ExternalDataGate />
+        </div>
         <div
           v-if="isDevelopment && isVirtualConnectionActive && settings.virtualNearbyDrones"
           class="pointer-events-none absolute bottom-10 right-3 z-[1001] max-w-[min(22rem,calc(100vw-5rem))] rounded-lg border border-white/20 bg-black/90 px-3 py-2 text-right text-white shadow-lg"
